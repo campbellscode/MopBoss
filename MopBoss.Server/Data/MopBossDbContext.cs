@@ -53,6 +53,7 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
             e.Property(q => q.PayloadHash).HasMaxLength(64).IsUnicode(false).IsFixedLength();
             e.HasIndex(q => new { q.PayloadHash, q.CreatedAtUtc });
             e.Property(q => q.Service).HasMaxLength(QuoteLimits.Choice);
+            e.Property(q => q.ServiceKey).HasMaxLength(QuoteLimits.ServiceKey).IsUnicode(false);
             e.Property(q => q.Property).HasMaxLength(QuoteLimits.Choice);
             e.Property(q => q.SquareFeet).HasMaxLength(QuoteLimits.Choice);
             e.Property(q => q.Frequency).HasMaxLength(QuoteLimits.Choice);
@@ -161,6 +162,7 @@ public static class QuoteLimits
 {
     public const int Reference = 12;
     public const int Choice = 100;
+    public const int ServiceKey = 40;
     public const int Name = 120;
     public const int Phone = 40;
     public const int Email = 254;

@@ -641,6 +641,11 @@ namespace MopBoss.Server.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("ServiceKey")
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)");
+
                     b.Property<string>("SquareFeet")
                         .IsRequired()
                         .HasMaxLength(100)

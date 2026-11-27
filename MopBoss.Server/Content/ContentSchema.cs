@@ -21,10 +21,11 @@ public sealed record ValidationOutcome(bool Ok, string? Error, string? Canonical
 public static partial class ContentSchema
 {
     public const string Announcements = "announcements";
+    public const string Services = "services";
     private static readonly Lazy<Dictionary<string, (string Label, Dictionary<string, FieldDef> Fields)>> Fields = new(Load);
 
     /// <summary>Documents made of structured lists, validated in code.</summary>
-    public static readonly Dictionary<string, string> Structured = new() { [Announcements] = "Announcements" };
+    public static readonly Dictionary<string, string> Structured = new() { [Services] = "Services", [Announcements] = "Announcements" };
 
     public static IEnumerable<(string Key, string Label)> Documents =>
         Fields.Value.Select(d => (d.Key, d.Value.Label)).Concat(Structured.Select(s => (s.Key, s.Value)));
@@ -63,6 +64,7 @@ public static partial class ContentSchema
         var raw = body.GetRawText();
         if (raw.Length > ContentLimits.MaxBodyBytes) return ValidationOutcome.Fail("This is too much content to save at once.");
         if (key == Announcements) return ValidateAnnouncements(body);
+        if (key == Services) return ValidateServices(body);
         if (!Fields.Value.TryGetValue(key, out var doc)) return ValidationOutcome.Fail("Unknown part of the website.");
 
         if (body.EnumerateObject().Any(p => p.Name != "fields") || !body.TryGetProperty("fields", out var fields) || fields.ValueKind != JsonValueKind.Object)
@@ -149,6 +151,99 @@ public static partial class ContentSchema
         }
         return new ValidationOutcome(true, null, new JsonObject { ["items"] = list }.ToJsonString());
     }
+
+    public static readonly string[] ServiceIcons = ["home", "bucket", "key", "repeat", "gem"];
+    public static readonly string[] ServiceGrounds = ["white", "blush", "ink", "pink"];
+    private static readonly string[] ServiceProps =
+        ["key", "name", "offered", "summary", "tagline", "description", "goodFor", "quoteHint", "icon", "ground", "inclusions", "pricing"];
+
+    /// <summary>
+    /// The services list: order, wording and whether each is offered. Keys are stable ids that
+    /// quote requests keep, so renaming a service never rewrites history. Plain text only.
+    /// </summary>
+    private static ValidationOutcome ValidateServices(JsonElement body)
+    {
+        if (body.EnumerateObject().Any(p => p.Name != "items") || !body.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
+            return ValidationOutcome.Fail("The services aren't in the expected shape.");
+        if (items.GetArrayLength() is 0 or > 12) return ValidationOutcome.Fail("List between 1 and 12 services.");
+        var list = new JsonArray();
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var anyOffered = false;
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || item.EnumerateObject().Any(p => !ServiceProps.Contains(p.Name)))
+                return ValidationOutcome.Fail("A service isn't in the expected shape.");
+            string? error = null;
+            string Text(string prop, string label, int min, int max)
+            {
+                var v = item.TryGetProperty(prop, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString()!.Trim() : "";
+                if (error is null && (v.Length < min || v.Length > max || v.Any(char.IsControl)))
+                    error = min > 0 ? $"{label}: write 1 to {max} characters on one line." : $"{label}: keep it to {max} characters on one line.";
+                return v;
+            }
+            JsonArray? List(string prop, string label, int maxItems, int maxLength)
+            {
+                if (!item.TryGetProperty(prop, out var e) || e.ValueKind == JsonValueKind.Null) return [];
+                if (e.ValueKind != JsonValueKind.Array || e.GetArrayLength() > maxItems || e.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String))
+                {
+                    error ??= $"{label}: up to {maxItems} short lines.";
+                    return null;
+                }
+                var arr = new JsonArray();
+                foreach (var x in e.EnumerateArray())
+                {
+                    var v = x.GetString()!.Trim();
+                    if (v.Length == 0) continue;
+                    if (v.Length > maxLength || v.Any(char.IsControl)) { error ??= $"{label}: keep each line to {maxLength} characters."; return null; }
+                    arr.Add(v);
+                }
+                return arr;
+            }
+
+            var key = Text("key", "Service id", 2, 40);
+            var name = Text("name", "Service name", 1, 40);
+            var summary = Text("summary", "Short description", 1, 140);
+            var tagline = Text("tagline", "Tagline", 0, 60);
+            var description = Text("description", "Description", 0, 400);
+            var quoteHint = Text("quoteHint", "Quote form hint", 1, 40);
+            var icon = Text("icon", "Icon", 1, 20);
+            var ground = Text("ground", "Colour", 1, 20);
+            var pricing = Text("pricing", "Pricing", 0, 120);
+            var goodFor = List("goodFor", "Good for", 4, 30);
+            var inclusions = List("inclusions", "What's included", 12, 100);
+            if (error is not null) return ValidationOutcome.Fail(error);
+            if (!ServiceKey().IsMatch(key)) return ValidationOutcome.Fail("A service id isn't valid.");
+            if (!keys.Add(key)) return ValidationOutcome.Fail("Two services have the same id.");
+            if (!names.Add(name)) return ValidationOutcome.Fail($"Two services are called \"{name}\". Give each a different name.");
+            if (!ServiceIcons.Contains(icon)) return ValidationOutcome.Fail($"{name}: choose one of the icons.");
+            if (!ServiceGrounds.Contains(ground)) return ValidationOutcome.Fail($"{name}: choose one of the colours.");
+            if (!item.TryGetProperty("offered", out var offeredEl) || offeredEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return ValidationOutcome.Fail($"{name}: say whether it's offered.");
+            var offered = offeredEl.GetBoolean();
+            anyOffered |= offered;
+            list.Add(new JsonObject
+            {
+                ["key"] = key,
+                ["name"] = name,
+                ["offered"] = offered,
+                ["summary"] = summary,
+                ["tagline"] = tagline,
+                ["description"] = description,
+                ["goodFor"] = goodFor,
+                ["quoteHint"] = quoteHint,
+                ["icon"] = icon,
+                ["ground"] = ground,
+                ["inclusions"] = inclusions,
+                ["pricing"] = pricing,
+            });
+        }
+        if (!anyOffered) return ValidationOutcome.Fail("Offer at least one service, or customers can't ask for a quote.");
+        return new ValidationOutcome(true, null, new JsonObject { ["items"] = list }.ToJsonString());
+    }
+
+    [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*$")]
+    private static partial Regex ServiceKey();
 
     [GeneratedRegex(@"\[([^\]\n]{1,120})\]\(([^)\s]{1,300})\)")]
     private static partial Regex LinkPattern();

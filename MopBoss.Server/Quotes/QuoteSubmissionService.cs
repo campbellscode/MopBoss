@@ -48,6 +48,10 @@ public class QuoteSubmissionService(
     private const int MaxReferenceAttempts = 5;
     private const int LockTimeoutMs = 15_000;
 
+    /// <summary>The stored answer for this key and request, if it was accepted before.</summary>
+    public Task<SubmissionResult?> FindReplayAsync(QuoteRequestDto dto, Guid idempotencyKey, CancellationToken ct) =>
+        FindByKeyAsync(idempotencyKey, dto.ComputeHash(), ct);
+
     public async Task<SubmissionResult> SubmitAsync(
         QuoteRequestDto dto, Guid idempotencyKey, CancellationToken cancellationToken)
     {
@@ -176,6 +180,7 @@ public class QuoteSubmissionService(
         UpdatedAtUtc = now,
         PayloadHash = hash,
         Service = dto.Service,
+        ServiceKey = dto.ServiceKey,
         Property = dto.Property,
         Bedrooms = dto.Bedrooms,
         Bathrooms = dto.Bathrooms,

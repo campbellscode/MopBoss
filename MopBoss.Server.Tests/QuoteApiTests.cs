@@ -161,10 +161,12 @@ public class QuoteApiTests : IDisposable
         Assert.Equal(0, _factory.Query(db => db.QuoteRequests.Count()));
     }
 
-    [Fact]
-    public async Task Rejects_choices_the_website_does_not_offer()
+    [Theory]
+    [InlineData("window-washing")] // the id is authoritative; the name is only what the visitor saw
+    [InlineData(null)] // a form loaded before ids existed is matched by name
+    public async Task Rejects_choices_the_website_does_not_offer(string? serviceKey)
     {
-        var response = await Post(Payloads.Valid(service: "Window Washing"));
+        var response = await Post(Payloads.Valid(service: "Window Washing", serviceKey: serviceKey));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("listed services", await response.Content.ReadAsStringAsync());

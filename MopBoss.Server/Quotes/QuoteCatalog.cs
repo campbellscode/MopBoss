@@ -2,14 +2,18 @@ using System.Text.Json;
 
 namespace MopBoss.Server.Quotes;
 
+/// <summary>A service as the quote form offers it. The key never changes; the name can.</summary>
+public sealed record CatalogService(string Key, string Name, string Hint, bool Offered = true);
+
 /// <summary>
 /// The quote-form choices the website offers, read from the same
 /// mopboss.client/src/content/quote-options.json the website uses (embedded at build).
-/// Anything outside these lists is rejected.
+/// Anything outside these lists is rejected. <see cref="DefaultServices"/> applies until
+/// services are published from the Command Center (see <see cref="ServiceCatalog"/>).
 /// </summary>
 public sealed class QuoteCatalog
 {
-    public required IReadOnlySet<string> Services { get; init; }
+    public required IReadOnlyList<CatalogService> DefaultServices { get; init; }
     public required IReadOnlySet<string> Properties { get; init; }
     public required IReadOnlySet<string> Sizes { get; init; }
     public required IReadOnlySet<string> Frequencies { get; init; }
@@ -31,7 +35,10 @@ public sealed class QuoteCatalog
 
         return new QuoteCatalog
         {
-            Services = Set("services"),
+            DefaultServices = root.GetProperty("services").EnumerateArray()
+                .Select(e => new CatalogService(
+                    e.GetProperty("key").GetString()!, e.GetProperty("name").GetString()!, e.GetProperty("hint").GetString()!))
+                .ToArray(),
             Properties = Set("properties"),
             Sizes = Set("sizes"),
             Frequencies = Set("frequencies"),

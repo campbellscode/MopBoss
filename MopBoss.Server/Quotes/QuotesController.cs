@@ -17,7 +17,7 @@ public static class RateLimits
 /// </summary>
 [ApiController]
 [Route("api/quote")]
-public class QuotesController(QuoteSubmissionService submissions, ILogger<QuotesController> logger)
+public class QuotesController(QuoteSubmissionService submissions, ServiceCatalog catalog, ILogger<QuotesController> logger)
     : ControllerBase
 {
     public const string IdempotencyHeader = "Idempotency-Key";
@@ -26,6 +26,7 @@ public class QuotesController(QuoteSubmissionService submissions, ILogger<Quotes
     public const int MaxBodyBytes = 16 * 1024;
 
     public record QuoteAccepted(string Reference);
+    public record OfferedService(string Key, string Name, string Hint);
 
     /// <summary>
     /// Stores a quote request and queues Linda's email. 202 means stored, not emailed:
@@ -38,6 +39,7 @@ public class QuotesController(QuoteSubmissionService submissions, ILogger<Quotes
     [ProducesResponseType<QuoteAccepted>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<QuoteAccepted>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Create(
         [FromBody] QuoteRequestDto dto,
@@ -55,6 +57,30 @@ public class QuotesController(QuoteSubmissionService submissions, ILogger<Quotes
         {
             logger.LogInformation("Dropped a quote request that filled the honeypot field.");
             return StatusCode(StatusCodes.Status202Accepted, new QuoteAccepted(QuoteReference.Create()));
+        }
+
+        // The service is checked against what's published now, never the page's copy of the list.
+        var service = await catalog.ResolveAsync(dto.ServiceKey, dto.Service, cancellationToken);
+        if (service.Match == ServiceMatch.Unknown)
+        {
+            ModelState.AddModelError("service", "Choose one of the listed services.");
+            return ValidationProblem(ModelState);
+        }
+        if (service.Service is not null)
+        {
+            dto.ServiceKey = service.Service.Key;
+            dto.Service = service.Service.Name;
+        }
+        if (service.Match == ServiceMatch.NotOffered)
+        {
+            // A retry of a request stored before the service was switched off is still a replay.
+            if (service.Service is not null && await submissions.FindReplayAsync(dto, key, cancellationToken) is { Outcome: SubmissionOutcome.Replayed } replay)
+                return Ok(new QuoteAccepted(replay.Reference!));
+            var problem = ProblemDetailsFactory.CreateProblemDetails(HttpContext, StatusCodes.Status409Conflict,
+                "Service not offered", detail: "That service isn't offered right now. Choose another from the current list.");
+            problem.Extensions["code"] = "service-unavailable";
+            problem.Extensions["services"] = service.Offered.Select(s => new OfferedService(s.Key, s.Name, s.Hint)).ToArray();
+            return Conflict(problem);
         }
 
         var result = await submissions.SubmitAsync(dto, key, cancellationToken);

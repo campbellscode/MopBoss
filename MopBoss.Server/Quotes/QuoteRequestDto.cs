@@ -12,7 +12,11 @@ namespace MopBoss.Server.Quotes;
 /// </summary>
 public partial class QuoteRequestDto : IValidatableObject
 {
+    /// <summary>The service's display name as the visitor saw it (stored name comes from the server).</summary>
     [Required, StringLength(QuoteLimits.Choice)] public string Service { get; set; } = "";
+
+    /// <summary>The service's stable id. Optional only for forms loaded before ids existed.</summary>
+    [StringLength(QuoteLimits.ServiceKey)] public string? ServiceKey { get; set; }
     [Required, StringLength(QuoteLimits.Choice)] public string Property { get; set; } = "";
     public int Bedrooms { get; set; }
     public int Bathrooms { get; set; }
@@ -31,9 +35,8 @@ public partial class QuoteRequestDto : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // The service is checked against the published list by the controller (ServiceCatalog).
         var catalog = QuoteCatalog.Default;
-        if (!catalog.Services.Contains(Service))
-            yield return new ValidationResult("Choose one of the listed services.", ["service"]);
         if (!catalog.Properties.Contains(Property))
             yield return new ValidationResult("Choose one of the listed property types.", ["property"]);
         if (!catalog.Sizes.Contains(SquareFeet))
@@ -70,7 +73,7 @@ public partial class QuoteRequestDto : IValidatableObject
     {
         static string N(string? v) => (v ?? "").Trim().ToUpperInvariant();
         var canonical = string.Join('\u001f',
-            N(Service), N(Property), Bedrooms, Bathrooms, N(SquareFeet), N(Frequency),
+            string.IsNullOrWhiteSpace(ServiceKey) ? N(Service) : "key:" + ServiceKey.Trim(), N(Property), Bedrooms, Bathrooms, N(SquareFeet), N(Frequency),
             N(Contact.Name), new string((Contact.Phone ?? "").Where(char.IsDigit).ToArray()),
             N(Contact.Email), N(Contact.Zip), (Notes ?? "").Trim());
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));

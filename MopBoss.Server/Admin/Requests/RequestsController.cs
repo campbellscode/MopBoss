@@ -47,7 +47,7 @@ public record HandledRequest([Required, MaxLength(QuoteLimits.CancelReason)] str
 [ApiController]
 [Route("api/admin/requests")]
 [Authorize(Policy = AdminPolicies.Mfa)]
-public class RequestsController(MopBossDbContext db, TimeProvider clock, AuditLog audit) : ControllerBase
+public class RequestsController(MopBossDbContext db, TimeProvider clock, AuditLog audit, ServiceCatalog catalog) : ControllerBase
 {
     public const int PageSize = 20;
     public const string Changed = "Someone changed this request while you were looking at it. Reload to see the latest, then try again.";
@@ -91,7 +91,8 @@ public class RequestsController(MopBossDbContext db, TimeProvider clock, AuditLo
             .ToListAsync();
 
         var services = await db.QuoteRequests.AsNoTracking().Select(r => r.Service).Distinct().OrderBy(s => s).ToListAsync();
-        foreach (var known in QuoteCatalog.Default.Services) if (!services.Contains(known)) services.Add(known);
+        foreach (var current in await catalog.CurrentAsync(HttpContext.RequestAborted))
+            if (!services.Contains(current.Name)) services.Add(current.Name);
 
         return new RequestPage(
             rows.Select(r => new RequestListItem(r.Reference, r.Name, r.Service, r.Property, r.Frequency, r.Status.ToString(),

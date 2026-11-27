@@ -30,7 +30,11 @@ public class QuoteRequest
     /// <summary>SHA-256 of the normalised request, to recognise replays and accidental resubmits.</summary>
     public required string PayloadHash { get; set; }
 
+    /// <summary>The service's name when the request was made (kept even if it is renamed later).</summary>
     public required string Service { get; set; }
+
+    /// <summary>The service's stable id (null for requests stored before ids existed and not matched).</summary>
+    public string? ServiceKey { get; set; }
     public required string Property { get; set; }
     public int Bedrooms { get; set; }
     public int Bathrooms { get; set; }

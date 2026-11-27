@@ -869,3 +869,39 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127222048_ServiceKeys'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [ServiceKey] varchar(40) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127222048_ServiceKeys'
+)
+BEGIN
+    EXEC(N'UPDATE dbo.QuoteRequests SET ServiceKey = CASE Service
+        WHEN N''Residential Cleaning'' THEN ''residential''
+        WHEN N''Deep Cleaning'' THEN ''deep''
+        WHEN N''Move-In / Move-Out'' THEN ''move-in-move-out''
+        WHEN N''Recurring Housekeeping'' THEN ''recurring''
+        WHEN N''Specialty Cleaning'' THEN ''specialty''
+    END
+    WHERE ServiceKey IS NULL;');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127222048_ServiceKeys'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261127222048_ServiceKeys', N'10.0.15');
+END;
+
+COMMIT;
+GO
+

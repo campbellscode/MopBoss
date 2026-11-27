@@ -73,6 +73,7 @@ namespace MopBoss.Server
             builder.Services.AddDbContext<MopBossDbContext>(options =>
                 options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3)));
             builder.Services.AddScoped<QuoteSubmissionService>();
+            builder.Services.AddScoped<ServiceCatalog>();
 
             // Notifications: queued in the outbox with each request, delivered in the background.
             builder.Services.Configure<SmtpOptions>(config.GetSection(SmtpOptions.Section));
