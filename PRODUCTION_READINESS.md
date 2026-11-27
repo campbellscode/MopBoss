@@ -26,6 +26,7 @@ None of them can be closed in code.
 | 10 | **Copy approval**: new confirmation and error wording (marked "NEW COPY" in `src/content/quote.ts`) plus draft marketing copy | Linda |
 | 11 | **Manual verification** on real devices and assistive technology (§15) | Owner / tester |
 | 12 | **End-to-end check on MB-Dev**: a real request through the deployed API reaches a test inbox | After 3–5, before production |
+| 13 | **Phase 4 Command Center**: five migrations to apply, production secrets (Data Protection certificate, site refresh secret), persistent photo storage in the coordinated backup, `/media` proxy route, Linda's account, retention periods, real-device checks | [`docs/PHASE4_IMPLEMENTATION.md` §14](docs/PHASE4_IMPLEMENTATION.md#14-remaining-launch-blockers) |
 
 ## 2. Architecture
 
@@ -87,6 +88,9 @@ Browser ──HTTPS──▶ Website (Next.js 16, prerendered pages, `next start
 | `MOPBOSS_MIGRATIONS_CONNECTION` | Only for `dotnet ef` against a database | Migration identity, set in the operator's shell only; never stored |
 | `MOPBOSS_MIGRATION_TARGET` | Whenever migration tooling connects | `Development` (MB-Dev only), `Production` (MB-Prod only) or `Test` (`MopBossTest_*` only) |
 | `MOPBOSS_MIGRATION_AUTHORIZE_PRODUCTION` | Only for MB-Prod | Must be exactly `MB-Prod` |
+
+Phase 4 adds `Admin__*`, `DataProtection__*`, `Site__RevalidateUrl`, `Site__SharedSecret` and
+`Media__*`; see [`docs/PHASE4_IMPLEMENTATION.md` §10](docs/PHASE4_IMPLEMENTATION.md#10-production-configuration).
 
 ### Website (`mopboss.client`): build-time variables
 
@@ -289,6 +293,10 @@ accident changes nothing (tested).
 - Query C lists `HandledManually` and `Suppressed` rows for review.
 
 ## 13. Privacy and data handling
+
+Phase 4's retention policy (requests, audit log, sessions, drafts, photos) and the script
+that carries it out (`database/retention.sql`) are in
+[`docs/PHASE4_IMPLEMENTATION.md` §11](docs/PHASE4_IMPLEMENTATION.md#11-data-retention).
 
 **Collected** through the quote form: name; phone and/or email; optional ZIP and free-text
 notes (which may contain anything a customer chooses to write, e.g. access details); service,

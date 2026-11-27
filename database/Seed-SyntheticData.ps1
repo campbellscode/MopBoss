@@ -5,7 +5,9 @@
 
 .DESCRIPTION
   Refuses to run unless -Server is this computer (localhost, 127.0.0.1, ::1 or LocalDB)
-  and the database is not MB-Prod. Every synthetic request uses an @example.test email
+  and the database is not MB-Prod. (The Development environment only accepts a database
+  named MB-Dev, so a local container's database is usually called MB-Dev too; the
+  this-computer check is what keeps the VPS's MB-Dev out of reach.) Every synthetic request uses an @example.test email
   address and a 555-01xx phone number, so it can never reach a real person, and a re-run
   first removes the previous synthetic rows (only those).
 
@@ -16,7 +18,7 @@
 
 .EXAMPLE
   $env:SQLCMDUSER = 'sa'; $env:SQLCMDPASSWORD = '<local container password>'
-  ./database/Seed-SyntheticData.ps1 -Server '127.0.0.1,14333' -Database MopBoss-Local -TrustServerCertificate
+  ./database/Seed-SyntheticData.ps1 -Server '127.0.0.1,14333' -Database MB-Dev -TrustServerCertificate
 #>
 [CmdletBinding()]
 param(

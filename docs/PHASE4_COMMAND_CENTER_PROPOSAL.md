@@ -1,8 +1,30 @@
 # Phase 4: Mop Boss Command Center — design and architecture proposal
 
-Status: **proposal for approval.** No implementation code, migrations, database access or
-deployment has happened. The interactive design is in
+Status: **approved and implemented** on `feature/phase-4-command-center`. What was built,
+how it behaves and what remains before launch is in
+[`PHASE4_IMPLEMENTATION.md`](PHASE4_IMPLEMENTATION.md). The interactive design is in
 [`design-reference/command-center/`](../design-reference/command-center/index.html).
+
+**Decisions (§6), as answered:** design and mobile-first approach approved; same-origin
+`/admin` + `/api` with either a reverse proxy or the Next.js rewrite, configurable; Magick.NET
+approved after a licence/advisory/limits check; account emails reuse the existing SMTP with
+their own templates; the request-alert address stays in server configuration; work on
+`feature/phase-4-command-center`, separate from PR #1.
+
+**Where the implementation differs from this proposal, and why:**
+
+| Proposal | Implemented | Why |
+| --- | --- | --- |
+| `ServiceCatalog` table with a `ServiceId` FK on requests | Services are a versioned content document with immutable keys; requests store `ServiceKey` plus the name at the time; a removed or hidden service is "not offered" (409 with the current list) | One mechanism for drafts, preview, versions and restore; history is kept by key and name without a FK that would block restoring older versions |
+| `ContentDocuments` + `ContentRevisions` | `ContentRevisions` only; the areas are defined by the shared schema | Nothing per-document needed storing beyond its revisions |
+| `GET /api/content/published/{area}`, tags `content:<area>` | `GET /api/content` returns every published document (plus photo details); one `content` tag | Pages combine several areas (business info is on every page); one small fetch and one tag keep pages consistent |
+| Build-time snapshot committed by the publishing pipeline | Each website server writes a last-known-good snapshot after every successful fetch, then falls back to the built-in wording | No pipeline or repository write needed; works at runtime and on cold start |
+| WebP + JPEG, 480/960/1600/2400 px, content-hashed URLs, `immutable` | WebP only, 480/960/1600 px, random ids that change on replace, cached for one day | All supported browsers read WebP; the photos fill at most ~1,200 px; a one-day cache limits how long a removed photo lingers |
+| Full decode, then dimension and pixel checks | Header ping first, decode only if within limits; strict ImageMagick policy (reads JPEG/PNG/WebP/HEIC, writes WebP only, no delegates) | Decompression bombs never reach the decoder |
+| 20 MB, up to 10 files per request | 25 MB per photo, one per request (the page sends several in turn) | Phone photos can exceed 20 MB; one at a time keeps memory bounded |
+| `MediaAssets` with `Sha256`, `ContentType`, `Category`, `Status` | Adds permission confirmation (who, when) and `ArchivedAtUtc`; no hash, type or category | Permission is required to publish; the room is chosen per pair, not per photo |
+| Hashed client IP in the audit log | A truncated network (/24 IPv4, /48 IPv6) is stored, and the audit log is kept 13 months (`database/retention.sql`) | Still useful when investigating sign-in attempts without recording a full address; bounded by the retention policy |
+| Announcements filtered at request time | Filtered when the cached content refreshes (every 5 minutes at most) | Keeps pages static; an announcement starts and stops within 5 minutes of its day boundary |
 
 ---
 

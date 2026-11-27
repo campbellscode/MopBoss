@@ -3,7 +3,7 @@
   "Data retention", for the policy this script carries out.
 
   Policy (defaults; the owner must confirm the periods before launch):
-    - Command Center audit events: kept 13 months (they hold admin network addresses
+    - Command Center audit events: kept 13 months (they hold truncated admin networks (/24, /48)
       and photo file names, never customer details).
     - Ended Command Center sessions (signed out or idle): kept 90 days.
     - Discarded website drafts: kept 12 months (no personal data; tidiness only).

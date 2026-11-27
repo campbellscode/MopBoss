@@ -95,6 +95,17 @@ Migrations are **never applied automatically**, and `/health/ready` stays `Unhea
 
 Email: without SMTP settings, development only logs, and those rows are recorded as `Suppressed` (never `Sent`). A loopback capture service (smtp4dev, Mailpit) is allowed, and a real relay outside production requires `Smtp:DevelopmentRecipientOverride` (a separate test inbox), so development can never email Linda or a customer. Production requires SMTP with TLS and the notification worker. Requests that could not be emailed keep `/health/ready` degraded and are logged as "ACTION NEEDED" at start-up and every hour until resolved. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for every setting, the outbox and retry behaviour, operator SQL (`database/operations-readonly.sql`, `database/operations-recovery.sql`), monitoring (`/health/live`, `/health/ready`) and the privacy checklist.
 
+## Command Center (`/admin`)
+
+Linda's private admin area: quote requests and follow-ups, request alerts, and editing the
+website (pages, business info, services, photos, before & after, reviews, announcements)
+with drafts, preview, publish and version history. Sign-in needs a password and an
+authenticator app; there is no sign-up (accounts come from `provision-owner`).
+
+- How it's built, configured, backed up and tested: [`docs/PHASE4_IMPLEMENTATION.md`](docs/PHASE4_IMPLEMENTATION.md)
+- Linda's guide: [`docs/COMMAND_CENTER_GUIDE.md`](docs/COMMAND_CENTER_GUIDE.md)
+- Local setup with synthetic data: [`docs/PHASE4_IMPLEMENTATION.md` §9](docs/PHASE4_IMPLEMENTATION.md#9-local-development)
+
 ## Visual Studio (F5)
 
 Open `MopBoss.slnx` in Visual Studio 2022 17.11+ or 2026 with the **ASP.NET and web development** and **Node.js development** workloads.
