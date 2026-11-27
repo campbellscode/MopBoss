@@ -56,6 +56,27 @@ export const NAV: NavItem[] = [
     permission: 'Content.Edit',
   },
   {
+    href: '/admin/photos',
+    label: 'Photos',
+    icon: 'image',
+    group: 'Your website',
+    permission: 'Media.Manage',
+  },
+  {
+    href: '/admin/gallery',
+    label: 'Before & after',
+    icon: 'layers',
+    group: 'Your website',
+    permission: 'Content.Edit',
+  },
+  {
+    href: '/admin/reviews',
+    label: 'Reviews',
+    icon: 'star',
+    group: 'Your website',
+    permission: 'Content.Edit',
+  },
+  {
     href: '/admin/business',
     label: 'Business info',
     icon: 'gear',

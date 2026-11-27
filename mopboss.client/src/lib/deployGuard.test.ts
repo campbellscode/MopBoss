@@ -123,13 +123,16 @@ describe('same-origin /api for the Command Center', () => {
     ).toHaveLength(1);
   });
 
-  it('forwards /api only in next-proxy mode', () => {
+  it('forwards /api and /media only in next-proxy mode', () => {
     expect(
       apiRewrites({
         MOPBOSS_API_ROUTING: 'next-proxy',
         MOPBOSS_API_PROXY_TARGET: 'http://127.0.0.1:5096/',
       }),
-    ).toEqual([{ source: '/api/:path*', destination: 'http://127.0.0.1:5096/api/:path*' }]);
+    ).toEqual([
+      { source: '/api/:path*', destination: 'http://127.0.0.1:5096/api/:path*' },
+      { source: '/media/:path*', destination: 'http://127.0.0.1:5096/media/:path*' },
+    ]);
     expect(apiRewrites({ MOPBOSS_API_ROUTING: 'reverse-proxy' })).toEqual([]);
     expect(apiRewrites({})).toEqual([]);
   });

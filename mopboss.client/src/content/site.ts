@@ -20,6 +20,7 @@ import type { Headline } from '@/components/ui/Type';
 import { fieldsByPath, getPath, isFact, markerToHeadline, setPath, toE164 } from './editing';
 import * as barrel from './index';
 import { seo } from './seo';
+import type { PhotoPair, Review } from './facts';
 import { services as defaultServices, type Service } from './services';
 
 const base = { ...barrel, seo };
@@ -65,7 +66,65 @@ async function fetchDocuments(preview: boolean): Promise<Documents> {
     signal: AbortSignal.timeout(3000),
   });
   if (!res.ok) throw new Error(`content API answered ${res.status}`);
-  return ((await res.json()) as { documents: Documents }).documents;
+  const feed = (await res.json()) as { documents: Documents; media?: Record<string, MediaInfo> };
+  // Photo details travel with the documents (and the snapshot) under a key no document can use.
+  return { ...feed.documents, [MEDIA]: { version: 0, body: feed.media ?? {} } };
+}
+
+const MEDIA = '$media';
+
+/** A library photo as the content API describes it (only photos the documents use). */
+export type MediaInfo = {
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  widths: number[];
+};
+
+type GalleryItem = { id: string; category: string; before: string; after: string; caption: string };
+type ReviewItem = {
+  id: string;
+  quote: string;
+  firstName: string;
+  neighborhood: string;
+  date: string;
+  permission: boolean;
+};
+
+/** Published before-and-after pairs whose photos are available (null until there are any). */
+export function galleryFrom(documents: Documents): PhotoPair[] | null {
+  const items = (documents.gallery?.body as { items?: GalleryItem[] } | undefined)?.items;
+  const media = (documents[MEDIA]?.body ?? {}) as Record<string, MediaInfo>;
+  const photo = (m: MediaInfo) => ({ src: m.src, alt: m.alt, width: m.width, height: m.height });
+  const pairs = (items ?? []).flatMap((i): PhotoPair[] => {
+    const before = media[i.before];
+    const after = media[i.after];
+    if (!before || !after) return [];
+    return [
+      {
+        category: i.category,
+        caption: i.caption || undefined,
+        before: photo(before),
+        after: photo(after),
+      },
+    ];
+  });
+  return pairs.length ? pairs : null;
+}
+
+/** Published reviews the customer agreed to show (null until there are any). */
+export function reviewsFrom(documents: Documents): Review[] | null {
+  const items = (documents.testimonials?.body as { items?: ReviewItem[] } | undefined)?.items;
+  const reviews = (items ?? [])
+    .filter((r) => r.permission)
+    .map((r): Review => ({
+      quote: r.quote,
+      firstName: r.firstName,
+      neighborhood: r.neighborhood || undefined,
+      date: r.date || undefined,
+    }));
+  return reviews.length ? reviews : null;
 }
 
 function activeAnnouncement(documents: Documents, now: number): Announcement | null {
@@ -224,6 +283,8 @@ export function applyDocuments(documents: Documents) {
   return {
     ...site,
     services: servicesFrom(documents),
+    photoPairs: galleryFrom(documents) ?? base.photoPairs,
+    reviews: reviewsFrom(documents) ?? base.reviews,
     telHref: `tel:${site.business.phone.e164}`,
     ctaCall: `or call ${phone}`,
     callLinda: `Call ${phone}`,

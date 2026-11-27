@@ -1,4 +1,5 @@
 import type { Headline } from '@/components/ui/Type';
+import editable from './editable.json';
 import { business } from './facts';
 
 /**
@@ -373,7 +374,8 @@ export const galleryPage = {
     heading: ['Room by ', { accent: 'room.' }] as Headline,
     filterLabel: 'Filter by room',
     all: 'All',
-    categories: ['Kitchens', 'Bathrooms', 'Living spaces', 'Move-outs'],
+    /** Shared with MopBoss.Server, which accepts only these for gallery photos. */
+    categories: editable.galleryCategories,
     tilePlaceholder: (n: string) => `[Real photo pair ${n}]`,
     captionPlaceholder: '[Service · date]',
     auditFootnote: 'Photo placeholders only — no real customer results are shown in this prototype',

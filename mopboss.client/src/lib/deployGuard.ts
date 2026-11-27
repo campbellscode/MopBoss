@@ -200,7 +200,12 @@ export function apiRoutingProblems(e: Env, env: DeployEnv): string[] {
 export function apiRewrites(e: Env): Array<{ source: string; destination: string }> {
   const target = e.MOPBOSS_API_PROXY_TARGET?.trim();
   if (e.MOPBOSS_API_ROUTING?.trim() !== 'next-proxy' || !target) return [];
-  return [{ source: '/api/:path*', destination: `${new URL(target).origin}/api/:path*` }];
+  const origin = new URL(target).origin;
+  return [
+    { source: '/api/:path*', destination: `${origin}/api/:path*` },
+    // Gallery photos are served by the API (only once published).
+    { source: '/media/:path*', destination: `${origin}/media/:path*` },
+  ];
 }
 
 /** Command Center pages are private: never cached by shared caches, never indexed. */

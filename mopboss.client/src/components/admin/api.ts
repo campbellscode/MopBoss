@@ -54,7 +54,7 @@ const FRIENDLY: Record<number, string> = {
 export async function api<T>(
   path: string,
   options: {
-    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     body?: unknown;
     form?: FormData;
     signal?: AbortSignal;

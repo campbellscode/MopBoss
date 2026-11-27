@@ -1,6 +1,6 @@
 import { AuditOnly, PlaceholderChip } from '@/components/content/Placeholder';
 import { CheckIcon, Eyebrow, SectionHeading } from '@/components/ui';
-import { contentAudit, reviews } from '@/content';
+import { contentAudit } from '@/content';
 import styles from './Trust.module.css';
 import { site } from '@/content/site';
 
@@ -27,7 +27,7 @@ const credentialPlaceholders = [
  * line. Reviews and credentials appear once they are real and confirmed.
  */
 export async function Trust() {
-  const { business, home, telHref } = await site();
+  const { business, home, telHref, reviews } = await site();
   const { trust } = home;
   const creds = await credentials();
   const reviewList = reviews ?? [];

@@ -3,7 +3,8 @@ import { PlaceholderChip } from '@/components/content/Placeholder';
 import { RevealSlider } from '@/components/reveal/RevealSlider';
 import { CtaBand } from '@/components/sections/CtaBand';
 import { Eyebrow, SectionHeading } from '@/components/ui';
-import { contentAudit, galleryPage, photoPairs } from '@/content';
+import { contentAudit, galleryPage } from '@/content';
+import { site } from '@/content/site';
 import { GalleryWall } from './GalleryWall';
 import { photoTiles, placeholderTiles } from './tiles';
 import styles from './GalleryPage.module.css';
@@ -13,7 +14,8 @@ import styles from './GalleryPage.module.css';
  * wall. The wall appears only once real photo pairs exist in the content module
  * (audit mode shows the prototype's placeholder tiles).
  */
-export function GalleryPage() {
+export async function GalleryPage() {
+  const { photoPairs } = await site();
   const { wall } = galleryPage;
   const pairs = photoPairs ?? [];
   const hasPhotos = pairs.length > 0;

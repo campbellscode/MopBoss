@@ -394,6 +394,8 @@ const EDITORS: Record<string, string> = {
   about: '/admin/website',
   seo: '/admin/website',
   services: '/admin/services',
+  gallery: '/admin/gallery',
+  testimonials: '/admin/reviews',
   business: '/admin/business',
   announcements: '/admin/business',
 };
