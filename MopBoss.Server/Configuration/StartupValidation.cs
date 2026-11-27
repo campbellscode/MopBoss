@@ -152,6 +152,38 @@ public static class StartupValidation
         return errors;
     }
 
+    public static List<string> ValidateAdmin(string environment, MopBoss.Server.Admin.AdminOptions admin,
+        MopBoss.Server.Admin.KeyProtectionOptions keys)
+    {
+        var errors = new List<string>();
+        var isProduction = environment == "Production";
+        if (string.IsNullOrWhiteSpace(admin.PublicOrigin))
+        {
+            if (isProduction) errors.Add("Production requires Admin:PublicOrigin (the https origin where /admin is opened).");
+        }
+        else if (!Uri.TryCreate(admin.PublicOrigin, UriKind.Absolute, out var uri) || uri.AbsolutePath != "/"
+                 || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            errors.Add("Admin:PublicOrigin must be a bare origin such as https://www.example.com.");
+        else if (isProduction && uri.Scheme != Uri.UriSchemeHttps)
+            errors.Add("Production Admin:PublicOrigin must use https.");
+
+        if (admin.IdleTimeoutMinutes is < 5 or > 720) errors.Add("Admin:IdleTimeoutMinutes must be between 5 and 720.");
+        if (admin.AbsoluteLifetimeHours is < 1 or > 72) errors.Add("Admin:AbsoluteLifetimeHours must be between 1 and 72.");
+        if (admin.IdleTimeoutMinutes > admin.AbsoluteLifetimeHours * 60)
+            errors.Add("Admin:IdleTimeoutMinutes cannot be longer than Admin:AbsoluteLifetimeHours.");
+        if (admin.LinkLifetimeMinutes is < 5 or > 120) errors.Add("Admin:LinkLifetimeMinutes must be between 5 and 120.");
+
+        // Sign-in cookies and reset links are protected by these keys: they must be encrypted at rest in Production.
+        if (string.IsNullOrWhiteSpace(keys.CertificatePath))
+        {
+            if (isProduction)
+                errors.Add("Production requires DataProtection:CertificatePath (a PFX that encrypts the sign-in key ring at rest).");
+        }
+        else if (!File.Exists(keys.CertificatePath))
+            errors.Add("DataProtection:CertificatePath does not point to a file.");
+        return errors;
+    }
+
     public static List<string> ValidateReverseProxy(ReverseProxyOptions proxy)
     {
         var errors = new List<string>();

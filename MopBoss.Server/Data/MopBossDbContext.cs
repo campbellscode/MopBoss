@@ -1,15 +1,25 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using MopBoss.Server.Admin;
 
 namespace MopBoss.Server.Data;
 
-public class MopBossDbContext(DbContextOptions<MopBossDbContext> options) : DbContext(options)
+public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
+    : IdentityDbContext<AdminUser, AdminRole, Guid>(options), IDataProtectionKeyContext
 {
     public DbSet<QuoteRequest> QuoteRequests => Set<QuoteRequest>();
     public DbSet<NotificationOutbox> NotificationOutbox => Set<NotificationOutbox>();
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
+    public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
+    public DbSet<AdminAuditEvent> AdminAuditEvents => Set<AdminAuditEvent>();
+    public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder); // Identity tables
+        ConfigureAdmin(modelBuilder);
+
         modelBuilder.Entity<QuoteRequest>(e =>
         {
             e.ToTable("QuoteRequests", t =>
@@ -73,6 +83,43 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options) : DbCo
             e.HasIndex(n => new { n.Status, n.NextAttemptAtUtc });
         });
     }
+    private static void ConfigureAdmin(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AdminUser>(e =>
+        {
+            e.Property(u => u.DisplayName).HasMaxLength(AdminLimits.DisplayName);
+        });
+
+        // Fixed roles; permissions per role are defined in code (Permissions), not in the database.
+        modelBuilder.Entity<AdminRole>().HasData(
+            new AdminRole(AdminRoles.Owner) { Id = AdminRoles.OwnerId, NormalizedName = "OWNER", ConcurrencyStamp = "1f6c7a0e-owner" },
+            new AdminRole(AdminRoles.Staff) { Id = AdminRoles.StaffId, NormalizedName = "STAFF", ConcurrencyStamp = "1f6c7a0e-staff" });
+
+        modelBuilder.Entity<AdminSession>(e =>
+        {
+            e.ToTable("AdminSessions");
+            e.HasKey(s => s.Id);
+            e.Property(s => s.Device).HasMaxLength(AdminLimits.Device);
+            e.Property(s => s.Network).HasMaxLength(AdminLimits.Network).IsUnicode(false);
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(s => new { s.UserId, s.RevokedAtUtc });
+        });
+
+        modelBuilder.Entity<AdminAuditEvent>(e =>
+        {
+            e.ToTable("AdminAuditEvents");
+            e.HasKey(a => a.Id);
+            e.Property(a => a.Action).HasMaxLength(AdminLimits.AuditAction).IsUnicode(false);
+            e.Property(a => a.TargetType).HasMaxLength(AdminLimits.AuditTarget).IsUnicode(false);
+            e.Property(a => a.TargetId).HasMaxLength(AdminLimits.AuditTarget).IsUnicode(false);
+            e.Property(a => a.Summary).HasMaxLength(AdminLimits.AuditSummary);
+            e.Property(a => a.Network).HasMaxLength(AdminLimits.Network).IsUnicode(false);
+            // No foreign key to users: the trail must outlive any account.
+            e.HasIndex(a => a.OccurredAtUtc);
+            e.HasIndex(a => new { a.ActorUserId, a.Id });
+            e.HasIndex(a => new { a.TargetType, a.TargetId });
+        });
+    }
 }
 
 /// <summary>Column and input length limits, shared by validation and the schema.</summary>
@@ -85,4 +132,5 @@ public static class QuoteLimits
     public const int Email = 254;
     public const int Zip = 10;
     public const int Notes = 2000;
+
 }

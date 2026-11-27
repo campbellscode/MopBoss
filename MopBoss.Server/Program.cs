@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using MopBoss.Server.Admin;
 using MopBoss.Server.Configuration;
 using MopBoss.Server.Data;
 using MopBoss.Server.Health;
@@ -19,7 +20,7 @@ namespace MopBoss.Server
         /// <summary>Largest request body the API accepts on any endpoint.</summary>
         public const long MaxRequestBodyBytes = 64 * 1024;
 
-        public static void Main(string[] args)
+        public static async Task<int> Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
             var env = builder.Environment.EnvironmentName;
@@ -31,6 +32,8 @@ namespace MopBoss.Server
             var proxy = config.GetSection(ReverseProxyOptions.Section).Get<ReverseProxyOptions>() ?? new ReverseProxyOptions();
             var origins = config.GetSection("Site:AllowedOrigins").Get<string[]>() ?? [];
             var connectionString = config.GetConnectionString(StartupValidation.ConnectionStringName);
+            var adminOptions = config.GetSection(AdminOptions.Section).Get<AdminOptions>() ?? new AdminOptions();
+            var keyProtection = config.GetSection(KeyProtectionOptions.Section).Get<KeyProtectionOptions>() ?? new KeyProtectionOptions();
 
             var otherConnectionNames = config.GetSection("ConnectionStrings").GetChildren().Select(c => c.Key);
             var (dbTarget, errors) = StartupValidation.ValidateDatabase(env, connectionString, otherConnectionNames);
@@ -38,6 +41,7 @@ namespace MopBoss.Server
             errors.AddRange(StartupValidation.ValidateNotifications(env, notifications, smtp));
             errors.AddRange(StartupValidation.ValidateReverseProxy(proxy));
             errors.AddRange(StartupValidation.ValidateSiteOrigins(env, origins));
+            errors.AddRange(StartupValidation.ValidateAdmin(env, adminOptions, keyProtection));
             if (errors.Count > 0)
                 throw new InvalidOperationException(
                     "MopBoss.Server configuration is invalid:" + Environment.NewLine + " - " +
@@ -78,6 +82,9 @@ namespace MopBoss.Server
             if (notifications.WorkerEnabled)
                 builder.Services.AddHostedService<NotificationWorker>();
 
+            // Command Center: Identity, cookies, two-step sign-in, CSRF, sessions, audit, key storage.
+            builder.AddCommandCenter(keyProtection, smtp);
+
             builder.Services.AddHealthChecks()
                 .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
                 .AddCheck<SchemaHealthCheck>("schema", tags: ["ready"])
@@ -107,10 +114,12 @@ namespace MopBoss.Server
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
                 options.OnRejected = (context, _) =>
                 {
-                    context.HttpContext.Response.Headers.RetryAfter =
-                        ((int)RateLimits.QuoteWindow.TotalSeconds).ToString();
+                    var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait)
+                        ? wait : RateLimits.QuoteWindow;
+                    context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
                     return ValueTask.CompletedTask;
                 };
+                AdminSetup.AddAuthRateLimit(options);
                 options.AddPolicy(RateLimits.QuotePolicy, context =>
                     RateLimitPartition.GetFixedWindowLimiter(
                         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -160,11 +169,15 @@ namespace MopBoss.Server
                 app.MapOpenApi();
             }
 
-            app.UseHttpsRedirection();
+            // Behind the site's /api forwarding in development the original request is plain
+            // http://localhost; production always arrives as https (directly or via the proxy).
+            if (!app.Environment.IsDevelopment()) app.UseHttpsRedirection();
 
             app.UseCors(SiteCorsPolicy);
             app.UseRateLimiter();
 
+            app.UseAuthentication();
+            app.UseCommandCenterProtection(); // no-store, noindex, antiforgery on /api/admin
             app.UseAuthorization();
 
             app.MapControllers();
@@ -174,7 +187,11 @@ namespace MopBoss.Server
             app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
             app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
-            app.Run();
+            if (args.Length > 0 && args[0] == OwnerProvisioning.Command)
+                return await OwnerProvisioning.RunAsync(app.Services, args[1..], Console.Out);
+
+            await app.RunAsync();
+            return 0;
         }
     }
 }

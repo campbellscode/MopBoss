@@ -110,6 +110,21 @@ public class StartupValidationTests
     }
 
     [Fact]
+    public void Command_center_settings_are_checked_and_production_needs_https_and_key_encryption()
+    {
+        var ok = new MopBoss.Server.Admin.AdminOptions { PublicOrigin = "https://www.example.com" };
+        var keys = new MopBoss.Server.Admin.KeyProtectionOptions();
+        Assert.Contains(StartupValidation.ValidateAdmin("Production", ok, keys), e => e.Contains("DataProtection:CertificatePath"));
+        Assert.Contains(StartupValidation.ValidateAdmin("Production", new() { PublicOrigin = "http://www.example.com" }, keys), e => e.Contains("https"));
+        Assert.Contains(StartupValidation.ValidateAdmin("Production", new(), keys), e => e.Contains("Admin:PublicOrigin"));
+        Assert.Contains(StartupValidation.ValidateAdmin("Development", new() { PublicOrigin = "localhost:3000" }, keys), e => e.Contains("bare origin"));
+        Assert.Contains(StartupValidation.ValidateAdmin("Development", new() { IdleTimeoutMinutes = 1 }, keys), e => e.Contains("IdleTimeoutMinutes"));
+        Assert.Contains(StartupValidation.ValidateAdmin("Development", new() { LinkLifetimeMinutes = 600 }, keys), e => e.Contains("LinkLifetimeMinutes"));
+        Assert.Contains(StartupValidation.ValidateAdmin("Development", ok, new() { CertificatePath = "missing.pfx" }), e => e.Contains("does not point"));
+        Assert.Empty(StartupValidation.ValidateAdmin("Development", new() { PublicOrigin = "http://localhost:3000" }, keys));
+    }
+
+    [Fact]
     public void Proxies_and_origins_are_checked()
     {
         Assert.NotEmpty(StartupValidation.ValidateReverseProxy(new ReverseProxyOptions { KnownProxies = ["not-an-ip"] }));

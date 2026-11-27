@@ -218,14 +218,7 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
     public async Task The_runtime_identity_template_is_enough_for_the_api_and_no_more()
     {
         var cs = await sql.NewMigratedDatabaseAsync();
-        var login = $"mb_runtime_{Guid.NewGuid():N}"[..24];
-        var password = $"Rt!{Guid.NewGuid():N}aA1";
-        var template = await File.ReadAllTextAsync(FindRepoFile("database/least-privilege.sql"));
-        var grants = template.Split('\n').Select(l => l.Trim())
-            .Where(l => l.StartsWith("GRANT ", StringComparison.Ordinal) && l.Contains("[<RUNTIME_USER>]"))
-            .Select(l => l.Replace("<RUNTIME_USER>", login)).ToList();
-        Assert.Equal(4, grants.Count);
-
+        var runtime = await sql.RuntimeLoginAsync(cs, expectedGrants: 14);
         static async Task Exec(string connectionString, string text)
         {
             await using var conn = new SqlConnection(connectionString);
@@ -233,10 +226,6 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
             await using var cmd = new SqlCommand(text, conn);
             await cmd.ExecuteNonQueryAsync();
         }
-        await Exec(new SqlConnectionStringBuilder(cs) { InitialCatalog = "master" }.ConnectionString,
-            $"CREATE LOGIN [{login}] WITH PASSWORD = '{password}', CHECK_POLICY = OFF");
-        await Exec(cs, $"CREATE USER [{login}] FOR LOGIN [{login}];\n" + string.Join("\n", grants));
-        var runtime = new SqlConnectionStringBuilder(cs) { UserID = login, Password = password }.ConnectionString;
 
         // Everything the API does, as the runtime identity.
         await using (var db = SqlServerFixture.Context(runtime))
@@ -264,6 +253,8 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
                      "DELETE FROM dbo.QuoteRequests", "DELETE FROM dbo.IdempotencyKeys",
                      "DELETE FROM dbo.NotificationOutbox", "CREATE TABLE dbo.Scratch (Id int)",
                      "ALTER TABLE dbo.QuoteRequests ADD Extra int NULL", "DELETE FROM dbo.__EFMigrationsHistory",
+                     "DELETE FROM dbo.AdminAuditEvents", "UPDATE dbo.AdminAuditEvents SET Succeeded = 1",
+                     "DELETE FROM dbo.AspNetUsers", "DELETE FROM dbo.AdminSessions", "INSERT INTO dbo.AspNetRoles (Id, Name) VALUES (NEWID(), 'Admin')",
                  })
         {
             var ex = await Assert.ThrowsAsync<SqlException>(() => Exec(runtime, forbidden));
@@ -351,7 +342,7 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
             // The worker waits with one warning per interval, not an exception per cycle.
             Assert.False(await worker.SchemaReadyAsync(db, settings, CancellationToken.None));
             Assert.False(await worker.SchemaReadyAsync(db, settings, CancellationToken.None));
-            Assert.Contains("4 pending migration(s)", Assert.Single(log.Warnings));
+            Assert.Contains($"{db.Database.GetMigrations().Count()} pending migration(s)", Assert.Single(log.Warnings));
             Assert.Empty(log.Errors);
             clock.Advance(TimeSpan.FromMinutes(61));
             Assert.False(await worker.SchemaReadyAsync(db, settings, CancellationToken.None));
