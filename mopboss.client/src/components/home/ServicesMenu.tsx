@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { PlaceholderChip } from '@/components/content/Placeholder';
 import { ArrowRight, Eyebrow, GhostLink, SectionHeading } from '@/components/ui';
-import { nav, serviceNumber, services } from '@/content';
+import { nav, serviceNumber } from '@/content';
 import shared from './Home.module.css';
 import styles from './ServicesMenu.module.css';
 import { site } from '@/content/site';
@@ -11,7 +11,7 @@ import { site } from '@/content/site';
  * hover. Phone widths: a swipeable rail of cards.
  */
 export async function ServicesMenu() {
-  const { home } = await site();
+  const { home, services } = await site();
   const copy = home.services;
   return (
     <section id="services" className={styles.section} aria-labelledby="services-title">

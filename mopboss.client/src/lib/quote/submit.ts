@@ -14,7 +14,10 @@ import type { QuoteAnswers, SubmitFailure, SubmitResult } from './machine';
  */
 
 export type QuoteRequestPayload = {
+  /** The service's name as the visitor saw it (the server stores the current name). */
   service: string;
+  /** The service's stable id; the server checks it against what's offered now. */
+  serviceKey: string;
   property: string;
   bedrooms: number;
   bathrooms: number;
@@ -33,8 +36,12 @@ export type QuoteRequestPayload = {
   submittedAt: string;
 };
 
+/** A service as the API lists it when the chosen one is no longer offered. */
+export type OfferedService = { key: string; name: string; hint: string };
+
 export type SubmitOutcome =
-  { ok: true; result: SubmitResult } | { ok: false; failure: SubmitFailure };
+  | { ok: true; result: SubmitResult }
+  | { ok: false; failure: SubmitFailure; services?: OfferedService[] };
 
 export type QuoteAdapter = (
   payload: QuoteRequestPayload,
@@ -48,9 +55,15 @@ const REFERENCE = /^MB-[0-9A-Z]{6,9}$/;
 
 const optional = (v: string) => (v.trim() ? v.trim() : undefined);
 
-export function toPayload(a: QuoteAnswers, now: Date = new Date()): QuoteRequestPayload {
+/** `a.service` holds the service id; `serviceName` is the name shown for it. */
+export function toPayload(
+  a: QuoteAnswers,
+  now: Date = new Date(),
+  serviceName: string = a.service,
+): QuoteRequestPayload {
   return {
-    service: a.service,
+    service: serviceName,
+    serviceKey: a.service,
     property: a.property,
     bedrooms: a.beds,
     bathrooms: a.baths,
@@ -121,6 +134,15 @@ export const httpAdapter =
           : { ok: false, failure: 'uncertain' };
       }
       if (response.status === 429) return { ok: false, failure: 'rate-limited' };
+      if (response.status === 409) {
+        const problem = (await Promise.race([response.json(), deadline]).catch(() => null)) as {
+          code?: unknown;
+          services?: unknown;
+        } | null;
+        if (problem?.code === 'service-unavailable')
+          return { ok: false, failure: 'service-unavailable', services: offered(problem.services) };
+        return { ok: false, failure: 'invalid' };
+      }
       if (response.status === 422) return { ok: false, failure: 'conflict' };
       if (response.status >= 500) return { ok: false, failure: 'uncertain' };
       return { ok: false, failure: 'invalid' };
@@ -129,6 +151,16 @@ export const httpAdapter =
       controller.abort(); // release any body left unread
     }
   };
+
+/** The current list from a 409, kept only if well formed (never trusted to be anything else). */
+function offered(value: unknown): OfferedService[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const list = value.filter(
+    (s): s is OfferedService =>
+      typeof s?.key === 'string' && typeof s?.name === 'string' && typeof s?.hint === 'string',
+  );
+  return list.length ? list.slice(0, 12) : undefined;
+}
 
 /** True while requests go nowhere; drives the demo wording on the confirmation. */
 export const isDemoSubmission = deployment.mode === 'demo';

@@ -155,6 +155,7 @@ describe('QuoteFlow', () => {
     expect(submitSpy).toHaveBeenCalledTimes(1);
     expect(submitSpy.mock.calls[0][0]).toMatchObject({
       service: 'Deep Cleaning',
+      serviceKey: 'deep',
       property: 'House',
       frequency: 'Every two weeks',
       contact: { name: 'Dana Smith', phone: '513 555 0100' },
@@ -169,6 +170,56 @@ describe('QuoteFlow', () => {
     await user.click(continueButton());
     expect(heading()).toHaveTextContent('Give it a once-over.');
   }
+
+  it('shows the published services and contact details it is given', async () => {
+    render(
+      <QuoteFlow
+        services={[
+          { slug: 'deep', name: 'Deep Clean Plus', quoteHint: 'Every corner', pricing: null },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Deep Clean Plus/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Residential Cleaning/ })).toBeNull();
+  });
+
+  it('sends the visitor back to pick again when their service was switched off, keeping the rest', async () => {
+    const user = userEvent.setup();
+    render(<QuoteFlow />);
+    await toReview(user);
+    outcomes.push({
+      ok: false,
+      failure: 'service-unavailable',
+      services: [{ key: 'residential', name: 'Residential Cleaning', hint: 'The regular reset' }],
+    });
+
+    await user.click(continueButton());
+
+    await waitFor(() => expect(heading()).toHaveTextContent('What are we tackling?'));
+    expect(alertText()).toContain("That service isn't offered right now");
+    // Only what's offered now; nothing chosen yet.
+    expect(screen.queryByRole('button', { name: /Deep Cleaning/ })).toBeNull();
+    const residential = screen.getByRole('button', { name: /Residential Cleaning/ });
+    expect(residential).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(residential);
+    expect(alertText()).not.toContain("isn't offered");
+    await user.click(continueButton());
+    for (let i = 0; i < 4; i++) await user.click(continueButton());
+    expect(heading()).toHaveTextContent('Give it a once-over.');
+    expect(screen.getByText('Dana Smith · 513 555 0100')).toBeInTheDocument();
+
+    outcomes.push({ ok: true, result: { mode: 'live', reference: 'MB-7K3Q9X' } });
+    await user.click(continueButton());
+    await waitFor(() => expect(heading()).toHaveTextContent('Consider it handled, Dana.'));
+    expect(submitSpy.mock.calls[1][0]).toMatchObject({
+      service: 'Residential Cleaning',
+      serviceKey: 'residential',
+      frequency: 'Every two weeks',
+    });
+    // A changed request is a new request: a new idempotency key.
+    expect(submitSpy.mock.calls[1][1]).not.toBe(submitSpy.mock.calls[0][1]);
+  });
 
   it('says plainly in demo mode that nothing was sent and Linda has not received it', async () => {
     const user = userEvent.setup();

@@ -13,7 +13,7 @@ import { newIdempotencyKey } from './idempotency';
 
 const answers = {
   ...initialState().answers,
-  service: 'Deep Cleaning',
+  service: 'deep',
   property: 'House',
   size: '1,000 to 2,000',
   frequency: 'Weekly',
@@ -34,8 +34,9 @@ afterEach(() => {
 
 describe('toPayload', () => {
   it('builds a typed payload, trimming values and dropping empty optional fields', () => {
-    expect(toPayload(answers, new Date('2026-11-27T12:00:00Z'))).toEqual({
+    expect(toPayload(answers, new Date('2026-11-27T12:00:00Z'), 'Deep Cleaning')).toEqual({
       service: 'Deep Cleaning',
+      serviceKey: 'deep',
       property: 'House',
       bedrooms: 2,
       bathrooms: 1,
@@ -91,6 +92,32 @@ describe('httpAdapter', () => {
     await expect(httpAdapter(API)(toPayload(answers), KEY)).resolves.toEqual({
       ok: false,
       failure,
+    });
+  });
+
+  it('passes on the current list when the chosen service is no longer offered', async () => {
+    vi.stubGlobal(
+      'fetch',
+      reply(409, {
+        code: 'service-unavailable',
+        services: [
+          { key: 'residential', name: 'Residential Cleaning', hint: 'The regular reset' },
+          { key: 1, name: '<b>', hint: null },
+        ],
+      }),
+    );
+    await expect(httpAdapter(API)(toPayload(answers), KEY)).resolves.toEqual({
+      ok: false,
+      failure: 'service-unavailable',
+      services: [{ key: 'residential', name: 'Residential Cleaning', hint: 'The regular reset' }],
+    });
+  });
+
+  it('treats any other 409 as refused details', async () => {
+    vi.stubGlobal('fetch', reply(409, { code: 'something-else' }));
+    await expect(httpAdapter(API)(toPayload(answers), KEY)).resolves.toEqual({
+      ok: false,
+      failure: 'invalid',
     });
   });
 

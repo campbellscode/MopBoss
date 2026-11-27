@@ -1,6 +1,6 @@
 import type { Headline } from '@/components/ui/Type';
 import options from './quote-options.json';
-import { services } from './services';
+import { services, type Service } from './services';
 
 /**
  * DRAFT: every option list in the quote form is a suggestion awaiting Linda's approval.
@@ -8,7 +8,8 @@ import { services } from './services';
  * the form and the API always agree. Hints are display copy and stay here.
  */
 
-export type QuoteOption = { value: string; hint?: string };
+/** `value` is what's sent; `label` (when different) is what visitors see. */
+export type QuoteOption = { value: string; label?: string; hint?: string };
 
 const hints: Record<string, string> = {
   House: 'Single-family home',
@@ -24,8 +25,12 @@ const hints: Record<string, string> = {
 const withHints = (values: readonly string[]): QuoteOption[] =>
   values.map((value) => (hints[value] ? { value, hint: hints[value] } : { value }));
 
+/** Service choices: the stable id is sent, the name is shown. */
+export const serviceOptions = (list: readonly Pick<Service, 'slug' | 'name' | 'quoteHint'>[]) =>
+  list.map((s): QuoteOption => ({ value: s.slug, label: s.name, hint: s.quoteHint }));
+
 export const quoteOptions = {
-  services: services.map((s): QuoteOption => ({ value: s.name, hint: s.quoteHint })),
+  services: serviceOptions(services),
   properties: withHints(options.properties),
   sizes: withHints(options.sizes),
   frequencies: withHints(options.frequencies),
@@ -33,8 +38,9 @@ export const quoteOptions = {
   bathrooms: options.bathrooms,
 } as const;
 
-/** Allowed service names as the API sees them (checked against services.ts by a test). */
-export const allowedServices: readonly string[] = options.services;
+/** The built-in services the API knows (ids, names and hints match services.ts; a test checks). */
+export const builtInServices: ReadonlyArray<{ key: string; name: string; hint: string }> =
+  options.services;
 
 type StepCopy = { eyebrow: string; heading: Headline; hint: string; lead?: string };
 
@@ -158,5 +164,7 @@ export const quoteCopy = {
       "We couldn't confirm your request reached us. Your details are still here: sending again is safe and won't create a duplicate. Or call Linda at",
     conflict: 'Something got out of step. Please send again, or call Linda at',
     unavailable: "Online quote requests aren't available right now. Please call Linda at",
+    'service-unavailable':
+      "That service isn't offered right now, so please pick another one. Your other answers are saved. Questions? Call Linda at",
   },
 } as const;

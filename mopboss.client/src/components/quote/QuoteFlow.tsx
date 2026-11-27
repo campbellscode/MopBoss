@@ -2,13 +2,31 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useId, useReducer, useRef, type FormEvent } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import logo from '@/assets/brand/mopboss-logo.png';
 import { PlaceholderChip } from '@/components/content/Placeholder';
 import { ArrowRight, Eyebrow, Sparkle, renderHeadline } from '@/components/ui';
 import { bossClassName, ghostClassName } from '@/components/ui/Button';
-import { brand, business, nav, quoteCopy, quoteOptions, services, telHref } from '@/content';
-import type { QuoteOption } from '@/content/quote';
+import {
+  brand,
+  business as defaultBusiness,
+  nav,
+  quoteCopy,
+  quoteOptions,
+  services as defaultServices,
+  telHref as defaultTelHref,
+  type Service,
+} from '@/content';
+import { serviceOptions, type QuoteOption } from '@/content/quote';
 import {
   STEP_COUNT,
   contactErrors,
@@ -30,12 +48,45 @@ import styles from './QuoteFlow.module.css';
 
 const cx = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' ');
 
+type QuoteService = Pick<Service, 'slug' | 'name' | 'quoteHint' | 'pricing'>;
+type QuoteSite = {
+  /** Services offered now (published), in order. */
+  services: readonly QuoteService[];
+  business: typeof defaultBusiness;
+  telHref: string;
+};
+const SiteContext = createContext<QuoteSite & { replaceServices: (s: QuoteService[]) => void }>({
+  services: defaultServices,
+  business: defaultBusiness,
+  telHref: defaultTelHref,
+  replaceServices: () => {},
+});
+const useQuoteSite = () => useContext(SiteContext);
+const nameOf = (list: readonly QuoteService[], key: string) =>
+  list.find((s) => s.slug === key)?.name ?? key;
+
 /**
  * The six-step quote flow: service, property, size, frequency, contact, review,
- * then a confirmation. One client component with local state; answers survive
- * Back, Continue and the Edit links on the review step.
+ * then a confirmation. Linda's published services and contact details come from the
+ * page (server); if a service is switched off while someone is mid-quote, the API's
+ * current list replaces this one and the visitor picks again with everything else kept.
  */
-export function QuoteFlow() {
+export function QuoteFlow({
+  services = defaultServices,
+  business = defaultBusiness,
+  telHref = defaultTelHref,
+}: Partial<QuoteSite>) {
+  const [list, setList] = useState<readonly QuoteService[]>(services);
+  return (
+    <SiteContext.Provider value={{ services: list, business, telHref, replaceServices: setList }}>
+      <Flow />
+    </SiteContext.Provider>
+  );
+}
+
+/** One client component with local state; answers survive Back, Continue and Edit. */
+function Flow() {
+  const { services, business, telHref, replaceServices } = useQuoteSite();
   const [state, dispatch] = useReducer(quoteReducer, undefined, initialState);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
@@ -66,15 +117,26 @@ export function QuoteFlow() {
     const key = state.idempotencyKey;
     if (state.status !== 'submitting' || !key || sendingKey.current === key) return;
     sendingKey.current = key;
-    submitQuoteRequest(toPayload(answers), key).then((outcome) => {
-      sendingKey.current = null;
-      if (!mounted.current) return;
-      dispatch(
-        outcome.ok
-          ? { type: 'submitted', result: outcome.result }
-          : { type: 'failed', failure: outcome.failure },
-      );
-    });
+    submitQuoteRequest(toPayload(answers, undefined, nameOf(services, answers.service)), key).then(
+      (outcome) => {
+        sendingKey.current = null;
+        if (!mounted.current) return;
+        if (!outcome.ok && outcome.services)
+          replaceServices(
+            outcome.services.map((x) => ({
+              slug: x.key,
+              name: x.name,
+              quoteHint: x.hint,
+              pricing: null,
+            })),
+          );
+        dispatch(
+          outcome.ok
+            ? { type: 'submitted', result: outcome.result }
+            : { type: 'failed', failure: outcome.failure },
+        );
+      },
+    );
     // Only entering "submitting" (with its key) should trigger a send.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.status, state.idempotencyKey]);
@@ -257,6 +319,7 @@ function StepHeading({
 
 function StepView({ state, dispatch, headingRef }: StepProps) {
   const headingId = useId();
+  const { services } = useQuoteSite();
   const { step, answers } = state;
 
   const optionStep = (field: ChoiceField, options: readonly QuoteOption[], note?: string) => (
@@ -277,7 +340,7 @@ function StepView({ state, dispatch, headingRef }: StepProps) {
                 {String(i + 1).padStart(2, '0')}
               </span>
               <span className={styles.optText}>
-                <span className={styles.optLabel}>{o.value}</span>
+                <span className={styles.optLabel}>{o.label ?? o.value}</span>
                 {o.hint ? <span className={styles.optHint}>{o.hint}</span> : null}
               </span>
               <span className={styles.dot} aria-hidden="true" />
@@ -293,7 +356,7 @@ function StepView({ state, dispatch, headingRef }: StepProps) {
     case 0:
       return optionStep(
         'service',
-        quoteOptions.services,
+        serviceOptions(services),
         "Draft service list — pending Linda's approval",
       );
     case 1:
@@ -408,6 +471,7 @@ function ContactStep({
   headingId,
 }: StepProps & { headingId: string }) {
   const { answers, attempted, touched } = state;
+  const { business } = useQuoteSite();
   const errors = contactErrors(answers);
   const reqId = useId();
   const show = (field: 'email' | 'phone' | 'zip') =>
@@ -506,9 +570,10 @@ function ContactStep({
 
 function ReviewStep({ state, dispatch, headingRef, headingId }: StepProps & { headingId: string }) {
   const { answers } = state;
+  const { services } = useQuoteSite();
   const labels = quoteCopy.review.labels;
   const rows: { key: string; label: string; value: string; step: StepIndex }[] = [
-    { key: 'service', label: labels.service, value: answers.service, step: 0 },
+    { key: 'service', label: labels.service, value: nameOf(services, answers.service), step: 0 },
     { key: 'property', label: labels.property, value: answers.property, step: 1 },
     { key: 'size', label: labels.size, value: sizeSummary(answers), step: 2 },
     { key: 'frequency', label: labels.frequency, value: answers.frequency, step: 3 },
@@ -568,6 +633,7 @@ function Done({
   onRestart: () => void;
 }) {
   const name = firstName(state.answers, quoteCopy.done.fallbackName);
+  const { business, telHref } = useQuoteSite();
   const live = state.result?.mode === 'live' ? state.result : null;
   const copy = live ? quoteCopy.done : quoteCopy.demo;
   return (
@@ -613,10 +679,11 @@ function Done({
 
 function BossSheet({ state }: { state: QuoteState }) {
   const { answers, step, done } = state;
+  const { services, business, telHref } = useQuoteSite();
   const dash = '—';
   const labels = quoteCopy.review.labels;
   const rows = [
-    { k: labels.service, v: answers.service || dash },
+    { k: labels.service, v: answers.service ? nameOf(services, answers.service) : dash },
     { k: labels.property, v: answers.property || dash },
     { k: labels.size, v: step >= 2 || done ? sizeSummary(answers) : dash },
     { k: labels.frequency, v: answers.frequency || dash },

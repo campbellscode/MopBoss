@@ -1,7 +1,8 @@
 import { PlaceholderChip } from '@/components/content/Placeholder';
 import { CtaBand } from '@/components/sections/CtaBand';
 import { ArrowRight, Bubble, Eyebrow, GhostLink, SectionHeading, Sparkle } from '@/components/ui';
-import { nav, serviceNumber, services, servicesPage, type Service } from '@/content';
+import { nav, serviceNumber, servicesPage, type Service } from '@/content';
+import { site } from '@/content/site';
 import { ServiceIcon } from './ServiceIcon';
 import styles from './ServicesPage.module.css';
 
@@ -85,7 +86,8 @@ function PlaceholderRow({ service }: { service: Service }) {
 }
 
 /** /services: hero, sticky jump navigation, one section per service, CTA band. */
-export function ServicesPage() {
+export async function ServicesPage() {
+  const { services } = await site();
   return (
     <>
       <section className={styles.hero} aria-labelledby="services-hero-title">

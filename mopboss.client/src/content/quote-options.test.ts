@@ -4,8 +4,18 @@ import { quoteOptions } from './quote';
 import { services } from './services';
 
 describe('quote options shared with the API', () => {
-  it('lists exactly the services shown on the site, in order', () => {
-    expect(options.services).toEqual(services.map((s) => s.name));
+  it('lists exactly the built-in services shown on the site, in order, with the same ids', () => {
+    expect(options.services).toEqual(
+      services.map((s) => ({ key: s.slug, name: s.name, hint: s.quoteHint })),
+    );
+  });
+
+  it('sends service ids and shows service names', () => {
+    expect(quoteOptions.services[0]).toEqual({
+      value: 'residential',
+      label: 'Residential Cleaning',
+      hint: 'The regular reset',
+    });
   });
 
   it('drives every choice the form offers', () => {

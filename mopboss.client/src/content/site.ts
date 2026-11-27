@@ -20,6 +20,7 @@ import type { Headline } from '@/components/ui/Type';
 import { fieldsByPath, getPath, isFact, markerToHeadline, setPath, toE164 } from './editing';
 import * as barrel from './index';
 import { seo } from './seo';
+import { services as defaultServices, type Service } from './services';
 
 const base = { ...barrel, seo };
 
@@ -128,6 +129,48 @@ async function readSnapshot(): Promise<Documents | null> {
 
 const clone = <T>(v: T): T => structuredClone(v);
 
+/** A service as stored in the published Services list (see ContentSchema.ValidateServices). */
+export type PublishedService = {
+  key: string;
+  name: string;
+  offered: boolean;
+  summary: string;
+  tagline: string;
+  description: string;
+  goodFor: string[];
+  quoteHint: string;
+  icon: Service['icon'];
+  ground: Service['ground'];
+  inclusions: string[];
+  pricing: string;
+};
+
+/** The published list in the shape the pages use; the built-in list until one is published. */
+export function servicesFrom(documents: Documents): Service[] {
+  const items = (documents.services?.body as { items?: PublishedService[] } | undefined)?.items;
+  if (!items?.length) return [...defaultServices];
+  return items
+    .filter((s) => s.offered)
+    .map((s) => {
+      const builtIn = defaultServices.find((d) => d.slug === s.key);
+      return {
+        slug: s.key,
+        name: s.name,
+        jumpLabel: builtIn && builtIn.name === s.name ? builtIn.jumpLabel : s.name,
+        summary: s.summary,
+        tagline: s.tagline || s.summary,
+        description: s.description || s.summary,
+        goodFor: s.goodFor,
+        quoteHint: s.quoteHint,
+        icon: s.icon,
+        ground: s.ground,
+        inclusions: s.inclusions.length ? s.inclusions : null,
+        pricing: s.pricing || null,
+        inclusionsPlaceholder: builtIn?.inclusionsPlaceholder ?? "[What's included — confirm]",
+      };
+    });
+}
+
 /** Applies the published (or previewed) documents onto fresh copies of the defaults. */
 export function applyDocuments(documents: Documents) {
   const site = {
@@ -180,6 +223,7 @@ export function applyDocuments(documents: Documents) {
   site.business.phone = { display: phone, e164: toE164(phone) };
   return {
     ...site,
+    services: servicesFrom(documents),
     telHref: `tel:${site.business.phone.e164}`,
     ctaCall: `or call ${phone}`,
     callLinda: `Call ${phone}`,

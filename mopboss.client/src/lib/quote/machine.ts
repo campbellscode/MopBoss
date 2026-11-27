@@ -37,7 +37,9 @@ export type SubmitFailure =
   /** The idempotency key was already used for different details (a new key is drawn on retry). */
   | 'conflict'
   /** Production build without an API: online requests are unavailable. */
-  | 'unavailable';
+  | 'unavailable'
+  /** The chosen service was switched off after the page loaded: pick again from the current list. */
+  | 'service-unavailable';
 
 /** What actually happened, so the confirmation never claims more than is true. */
 export type SubmitResult = { mode: 'demo' } | { mode: 'live'; reference: string };
@@ -221,6 +223,14 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
         failure: action.failure,
         // A conflicting key must not be reused; an uncertain send must reuse its key.
         idempotencyKey: action.failure === 'conflict' ? null : state.idempotencyKey,
+        // A service that's no longer offered: back to step 1 to choose again, all else kept.
+        ...(action.failure === 'service-unavailable'
+          ? {
+              step: 0 as StepIndex,
+              answers: { ...state.answers, service: '' },
+              idempotencyKey: null,
+            }
+          : {}),
       };
 
     case 'restart':

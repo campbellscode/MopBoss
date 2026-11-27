@@ -49,6 +49,13 @@ export const NAV: NavItem[] = [
     permission: 'Content.Edit',
   },
   {
+    href: '/admin/services',
+    label: 'Services',
+    icon: 'sparkle',
+    group: 'Your website',
+    permission: 'Content.Edit',
+  },
+  {
     href: '/admin/business',
     label: 'Business info',
     icon: 'gear',
