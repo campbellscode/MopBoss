@@ -62,6 +62,7 @@ test('a successful request shows the customer their reference', async ({ page })
   expect(api.keys).toHaveLength(1);
   expect(api.bodies[0]).toMatchObject({
     service: 'Deep Cleaning',
+    serviceKey: 'deep',
     contact: { name: 'Dana Smith' },
   });
 });

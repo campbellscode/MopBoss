@@ -10,7 +10,7 @@
  * - In Draft Mode (enabled only for signed-in editors via /hooks/preview) drafts are read
  *   server-to-server with a signed request, so previews are exact and never cached.
  */
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { cacheLife, cacheTag } from 'next/cache';
@@ -40,9 +40,20 @@ export const CONTENT_TAG = 'content';
 export const SAFETY_REFRESH_SECONDS = 300;
 
 const contentApi = () => process.env.MOPBOSS_CONTENT_API?.trim().replace(/\/$/, '') || null;
-const snapshotFile = () =>
-  process.env.MOPBOSS_CONTENT_SNAPSHOT ||
-  path.join(process.cwd(), '.next', 'cache', 'mopboss-content.json');
+/**
+ * The last-known-good copy belongs to one content API: its file name carries a hash of the
+ * API address, so a build never picks up content fetched from a different API (for example
+ * a developer's local test database). Without a content API there is no snapshot at all.
+ */
+const snapshotFile = (): string | null => {
+  const api = contentApi();
+  if (!api) return null;
+  const tag = createHash('sha256').update(api).digest('hex').slice(0, 12);
+  const base =
+    process.env.MOPBOSS_CONTENT_SNAPSHOT ||
+    path.join(process.cwd(), '.next', 'cache', 'mopboss-content.json');
+  return base.replace(/\.json$/, '') + `.${tag}.json`;
+};
 
 /** Signs a server-to-server request to the API (same scheme the API uses for refresh requests). */
 export function sign(secret: string, timestamp: string, body: string): string {
@@ -139,7 +150,11 @@ function activeAnnouncement(documents: Documents, now: number): Announcement | n
 async function load(): Promise<Loaded> {
   'use cache';
   cacheTag(CONTENT_TAG);
-  cacheLife({ stale: 60, revalidate: SAFETY_REFRESH_SECONDS, expire: 60 * 60 * 24 * 30 });
+  // expire = revalidate: pages then carry `s-maxage=300` and no `stale-while-revalidate`, so
+  // browsers never show a visitor (or Linda, right after publishing) an old copy of a page
+  // while refreshing it in the background. Outages are covered by the snapshot, not by
+  // keeping stale pages around.
+  cacheLife({ stale: 60, revalidate: SAFETY_REFRESH_SECONDS, expire: SAFETY_REFRESH_SECONDS });
   const { isEnabled: preview } = await draftMode();
   const now = Date.now();
   if (preview) {
@@ -169,6 +184,7 @@ async function load(): Promise<Loaded> {
 async function writeSnapshot(documents: Documents) {
   try {
     const file = snapshotFile();
+    if (!file) return;
     await mkdir(/* turbopackIgnore: true */ path.dirname(file), { recursive: true });
     await writeFile(/* turbopackIgnore: true */ file, JSON.stringify(documents), 'utf8');
   } catch {
@@ -177,10 +193,10 @@ async function writeSnapshot(documents: Documents) {
 }
 
 async function readSnapshot(): Promise<Documents | null> {
+  const file = snapshotFile();
+  if (!file) return null;
   try {
-    return JSON.parse(
-      await readFile(/* turbopackIgnore: true */ snapshotFile(), 'utf8'),
-    ) as Documents;
+    return JSON.parse(await readFile(/* turbopackIgnore: true */ file, 'utf8')) as Documents;
   } catch {
     return null;
   }
