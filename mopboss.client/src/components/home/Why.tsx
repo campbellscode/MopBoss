@@ -1,12 +1,13 @@
 import { PlaceholderChip } from '@/components/content/Placeholder';
 import { Eyebrow, SectionHeading } from '@/components/ui';
 import { MopFringe } from '@/components/ui/MopFringe';
-import { home } from '@/content';
 import shared from './Home.module.css';
 import styles from './Why.module.css';
+import { site } from '@/content/site';
 
 /** "Why Mop Boss?": the four draft brand promises on black, closed by the mop fringe. */
-export function Why() {
+export async function Why() {
+  const { home } = await site();
   const { why } = home;
   return (
     <section className={`on-ink ${styles.section}`} aria-labelledby="why-title">

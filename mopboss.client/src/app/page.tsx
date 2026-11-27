@@ -10,18 +10,38 @@ import { Value } from '@/components/home/Value';
 import { Why } from '@/components/home/Why';
 import { PageShell } from '@/components/layout/PageShell';
 import { CtaBand } from '@/components/sections/CtaBand';
-import { home } from '@/content';
+import { site } from '@/content/site';
 import logo from '@/assets/brand/mopboss-logo.png';
 import { siteUrl } from '@/content/seo';
+import type { Metadata } from 'next';
 import { jsonLdString, localBusinessJsonLd } from '@/lib/structuredData';
 
-export default function HomePage() {
+/** Linda's published homepage title and description (Search & sharing). */
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await site();
+  return {
+    title: { absolute: seo.home.title },
+    description: seo.home.description,
+    openGraph: {
+      type: 'website',
+      siteName: seo.siteName,
+      locale: 'en_US',
+      title: seo.home.title,
+      description: seo.home.description,
+      url: '/',
+    },
+  };
+}
+
+export default async function HomePage() {
+  const { home } = await site();
+  const jsonLd = await localBusinessJsonLd(`${siteUrl}${logo.src}`);
   return (
     <PageShell page="home">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: jsonLdString(localBusinessJsonLd(`${siteUrl}${logo.src}`)),
+          __html: jsonLdString(jsonLd),
         }}
       />
       <div className={homeStyles.home}>

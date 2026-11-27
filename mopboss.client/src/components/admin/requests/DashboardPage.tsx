@@ -204,6 +204,8 @@ function Body({ data }: { data: Dashboard }) {
           </div>
         </section>
 
+        <WebsiteCard />
+
         <section className={cx(s.card, s.pad)} aria-labelledby="em-h">
           <div className={s.cardHead}>
             <h2 id="em-h">Request alerts</h2>
@@ -225,6 +227,75 @@ function Body({ data }: { data: Dashboard }) {
         </section>
       </div>
     </div>
+  );
+}
+
+type ContentSummary = {
+  key: string;
+  label: string;
+  publishedVersion: number | null;
+  publishedAt: string | null;
+  hasDraft: boolean;
+};
+
+/** Where the website's wording stands: changes waiting to publish and the last publish. */
+function WebsiteCard() {
+  const { can } = useSession();
+  const allowed = can('Content.Edit');
+  const [docs, setDocs] = useState<ContentSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!allowed) return;
+    api<ContentSummary[]>('/content')
+      .then(setDocs)
+      .catch((e) => setError(errorText(e)));
+  }, [allowed]);
+  if (!allowed) return null;
+  const drafts = docs?.filter((d) => d.hasDraft) ?? [];
+  const last = docs
+    ?.map((d) => d.publishedAt)
+    .filter((x): x is string => !!x)
+    .sort()
+    .at(-1);
+  return (
+    <section className={cx(s.card, s.pad)} aria-labelledby="web-h">
+      <div className={s.cardHead}>
+        <h2 id="web-h">Your website</h2>
+        <Link className={s.small} href="/admin/changes">
+          Changes
+        </Link>
+      </div>
+      {error && <Notice tone="bad">{error}</Notice>}
+      {!docs && !error && <div className={s.skeleton} />}
+      {docs && (
+        <>
+          {drafts.length > 0 ? (
+            <Link
+              className={cx(s.row, s.between)}
+              href="/admin/changes"
+              style={{ textDecoration: 'none', color: 'inherit' }}
+            >
+              <span className={s.grow}>
+                <b className={s.ink}>
+                  {drafts.length} {drafts.length === 1 ? 'change' : 'changes'} waiting to publish
+                </b>
+                <span className={cx(s.tiny, s.muted)} style={{ display: 'block' }}>
+                  {drafts.map((d) => d.label).join(', ')}
+                </span>
+              </span>
+              <Icon name="right" />
+            </Link>
+          ) : (
+            <p className={cx(s.small, s.muted)}>Everything you&apos;ve saved is live.</p>
+          )}
+          <p className={cx(s.tiny, s.muted)} style={{ marginTop: 10 }}>
+            {last
+              ? `Last published ${when(last).toLowerCase()}.`
+              : 'Nothing published yet. The website shows the original wording.'}
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 

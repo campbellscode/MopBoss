@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { Eyebrow, SectionHeading } from '@/components/ui';
-import { home } from '@/content';
 import shared from './Home.module.css';
 import styles from './Value.module.css';
+import { site } from '@/content/site';
 
 /** "What we do": the one-standard promise and the three quick points. */
-export function Value() {
+export async function Value() {
+  const { home } = await site();
   const { value } = home;
   return (
     <section className={styles.section} aria-labelledby="value-title">

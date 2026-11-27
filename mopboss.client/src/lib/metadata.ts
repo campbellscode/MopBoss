@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import { seo } from '@/content/seo';
+import { site } from '@/content/site';
 
 type PageKey = 'services' | 'about' | 'gallery' | 'quote';
 
-/** Title, description, canonical URL and Open Graph text for an inner page. */
-export function pageMetadata(page: PageKey, path: string): Metadata {
+/** Title, description, canonical URL and Open Graph text for an inner page (published wording). */
+export async function pageMetadata(page: PageKey, path: string): Promise<Metadata> {
+  const { seo } = await site();
   const { title, description } = seo[page];
   return {
     title,

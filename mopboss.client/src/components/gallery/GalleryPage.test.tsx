@@ -1,4 +1,5 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import { renderServer } from '@/test/server';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +11,7 @@ afterEach(() => {
 async function renderGallery(audit: boolean) {
   vi.doMock('@/content/audit', () => ({ contentAudit: audit }));
   const { GalleryPage } = await import('./GalleryPage');
-  return render(<GalleryPage />);
+  return await renderServer(<GalleryPage />);
 }
 
 describe('GalleryPage', () => {

@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
-import { home } from '@/content';
 import styles from './Marquee.module.css';
+import { site } from '@/content/site';
 
 function Run({ items }: { items: readonly string[] }) {
   return (
@@ -15,7 +15,8 @@ function Run({ items }: { items: readonly string[] }) {
 }
 
 /** Tilted black band of scrolling slogans. Decorative: the same words appear elsewhere. */
-export function Marquee() {
+export async function Marquee() {
+  const { home } = await site();
   return (
     <div className={styles.band} aria-hidden="true">
       {(['desktop', 'mobile'] as const).map((size) => (

@@ -1,6 +1,7 @@
 import { ImageResponse } from 'next/og';
 import { logoDataUrl } from '@/lib/brandImage';
-import { business, ownerLine } from '@/content/facts';
+import { ownerLine } from '@/content/facts';
+import { site } from '@/content/site';
 import { seo } from '@/content/seo';
 
 export const alt = seo.ogAlt;
@@ -8,7 +9,8 @@ export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
 /** Social preview: the logo in a medallion on Boss Pink, with the confirmed facts. */
-export default function OpenGraphImage() {
+export default async function OpenGraphImage() {
+  const { business } = await site();
   return new ImageResponse(
     <div
       style={{

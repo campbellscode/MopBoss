@@ -1,7 +1,8 @@
 import { ArrowRight, BossLink, Bubble, Magnetic, SectionHeading, Sparkle } from '@/components/ui';
 import type { Headline } from '@/components/ui';
-import { bossTreatment, ctaCall, nav, telHref } from '@/content';
+import { bossTreatment, nav } from '@/content';
 import styles from './CtaBand.module.css';
+import { site } from '@/content/site';
 
 type Props = {
   heading: Headline;
@@ -12,7 +13,8 @@ type Props = {
 };
 
 /** Pink closing band with the outlined headline and the magnetic ink CTA. */
-export function CtaBand({ heading, body, variant = 'page' }: Props) {
+export async function CtaBand({ heading, body, variant = 'page' }: Props) {
+  const { ctaCall, telHref } = await site();
   const isHome = variant === 'home';
   return (
     <section className={`${styles.band} ${isHome ? styles.home : ''}`} aria-labelledby="cta-title">

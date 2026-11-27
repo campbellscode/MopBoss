@@ -1,15 +1,17 @@
 import Link from 'next/link';
 import { PlaceholderChip } from '@/components/content/Placeholder';
 import { ArrowRight, Eyebrow, GhostLink, SectionHeading } from '@/components/ui';
-import { home, nav, serviceNumber, services } from '@/content';
+import { nav, serviceNumber, services } from '@/content';
 import shared from './Home.module.css';
 import styles from './ServicesMenu.module.css';
+import { site } from '@/content/site';
 
 /**
  * "Pick your kind of clean." Desktop: full-width service rows that flood pink on
  * hover. Phone widths: a swipeable rail of cards.
  */
-export function ServicesMenu() {
+export async function ServicesMenu() {
+  const { home } = await site();
   const copy = home.services;
   return (
     <section id="services" className={styles.section} aria-labelledby="services-title">

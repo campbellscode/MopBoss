@@ -4,13 +4,15 @@ import logo from '@/assets/brand/mopboss-logo.png';
 import { AuditOnly } from '@/components/content/Placeholder';
 import { ContactFacts } from '@/components/content/ContactFacts';
 import { Eyebrow, Medallion } from '@/components/ui';
-import { brand, business, footer, ownerLine, telHref } from '@/content';
+import { brand, footer, ownerLine } from '@/content';
 import styles from './SiteFooter.module.css';
+import { site } from '@/content/site';
 
 const cx = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' ');
 
 /** Homepage footer: medallion, link column, contact column and the outlined wordmark. */
-export function FullFooter() {
+export async function FullFooter() {
+  const { business, telHref } = await site();
   return (
     <footer className={cx('on-ink', styles.footer, styles.footerFull)}>
       <div className={cx('container', styles.stack)}>
@@ -46,6 +48,7 @@ export function FullFooter() {
             </a>
             <div className={styles.owner}>{ownerLine}</div>
             <ContactFacts className={styles.chips} lineClassName={styles.factLine} />
+            <SocialLinks className={styles.factLine} />
           </div>
         </div>
         <div className={cx('display', styles.wordmark)} aria-hidden="true">
@@ -66,7 +69,8 @@ export function FullFooter() {
 }
 
 /** Inner-page footer: medallion and tagline, inline links, phone. */
-export function CompactFooter() {
+export async function CompactFooter() {
+  const { business, telHref } = await site();
   return (
     <footer className={cx('on-ink', styles.footer)}>
       <div className={cx('container', styles.stack)}>
@@ -102,5 +106,31 @@ export function CompactFooter() {
         </div>
       </div>
     </footer>
+  );
+}
+
+const SOCIAL = [
+  ['facebook', 'Facebook'],
+  ['instagram', 'Instagram'],
+  ['google', 'Google'],
+  ['nextdoor', 'Nextdoor'],
+] as const;
+
+/** Linda's social profiles, once she adds them (https links only; validated on save). */
+async function SocialLinks({ className }: { className?: string }) {
+  const { social } = await site();
+  const links = SOCIAL.filter(([key]) => social[key]);
+  if (links.length === 0) return null;
+  return (
+    <div className={className}>
+      {links.map(([key, label], i) => (
+        <span key={key}>
+          {i > 0 && ' · '}
+          <a href={social[key]!} rel="noopener noreferrer me" target="_blank">
+            {label}
+          </a>
+        </span>
+      ))}
+    </div>
   );
 }

@@ -1,10 +1,12 @@
 import { AuditOnly, PlaceholderChip } from '@/components/content/Placeholder';
 import { CheckIcon, Eyebrow, SectionHeading } from '@/components/ui';
-import { business, contentAudit, home, reviews, telHref } from '@/content';
+import { contentAudit, reviews } from '@/content';
 import styles from './Trust.module.css';
+import { site } from '@/content/site';
 
 /** Confirmed credentials as plain pills; each is omitted until Linda confirms it. */
-function credentials(): string[] {
+async function credentials(): Promise<string[]> {
+  const { business } = await site();
   const list: string[] = [];
   if (business.insuredStatus) list.push(business.insuredStatus);
   if (business.yearsInBusiness !== null) list.push(`${business.yearsInBusiness} years in business`);
@@ -24,9 +26,10 @@ const credentialPlaceholders = [
  * "Trust, in the open." Shows only what is on the record: owner-led and one direct
  * line. Reviews and credentials appear once they are real and confirmed.
  */
-export function Trust() {
+export async function Trust() {
+  const { business, home, telHref } = await site();
   const { trust } = home;
-  const creds = credentials();
+  const creds = await credentials();
   const reviewList = reviews ?? [];
   const hasReviews = reviewList.length > 0;
   const showShelf = hasReviews || creds.length > 0 || contentAudit;

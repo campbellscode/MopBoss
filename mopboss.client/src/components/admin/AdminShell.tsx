@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import logo from '@/assets/brand/mopboss-logo.png';
 import { api } from './api';
 import { Icon, type IconName } from './icons';
+import { confirmLeave } from './content/useDocument';
 import { RequireSignIn, useSession } from './session';
 import { Sheet, cx, s } from './ui';
 
@@ -39,11 +40,33 @@ export const NAV: NavItem[] = [
     group: 'Customers',
     permission: 'Requests.View',
   },
+  {
+    href: '/admin/website',
+    label: 'Website pages',
+    short: 'Website',
+    icon: 'globe',
+    group: 'Your website',
+    permission: 'Content.Edit',
+  },
+  {
+    href: '/admin/business',
+    label: 'Business info',
+    icon: 'gear',
+    group: 'Your website',
+    permission: 'Content.Edit',
+  },
+  {
+    href: '/admin/changes',
+    label: 'Changes & versions',
+    icon: 'layers',
+    group: 'Your website',
+    permission: 'Content.Edit',
+  },
   { href: '/admin/account', label: 'Account & security', icon: 'shield', group: 'You' },
 ];
 
 /** The phone tab bar: the most-used sections; everything else is under More. */
-const TABS = ['/admin', '/admin/requests'];
+const TABS = ['/admin', '/admin/requests', '/admin/website'];
 
 const isActive = (pathname: string, href: string) =>
   href === '/admin' ? pathname === '/admin' : pathname === href || pathname.startsWith(`${href}/`);
@@ -194,7 +217,7 @@ function Frame({
                   <Link
                     className={s.item}
                     href={n.href}
-                    onClick={() => setMenu(false)}
+                    onClick={(e) => (guardLeave(e), setMenu(false))}
                     style={{ textDecoration: 'none', color: 'var(--ink)' }}
                   >
                     <Icon name={n.icon} size={22} />
@@ -242,4 +265,9 @@ function useBadges(enabled: boolean): Record<string, number> {
     };
   }, [enabled, pathname]);
   return counts;
+}
+
+/** Menu links ask before leaving an editor with unsaved changes. */
+function guardLeave(e: React.MouseEvent) {
+  if (!confirmLeave()) e.preventDefault();
 }

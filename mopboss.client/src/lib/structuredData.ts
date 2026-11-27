@@ -1,4 +1,5 @@
-import { business, reviews } from '@/content/facts';
+import { reviews } from '@/content/facts';
+import { site } from '@/content/site';
 import { siteUrl } from '@/content/seo';
 
 /**
@@ -7,7 +8,8 @@ import { siteUrl } from '@/content/seo';
  * the content module; until then they are left out. No rating is ever emitted
  * here: aggregate ratings need real, verifiable reviews and a decision from Linda.
  */
-export function localBusinessJsonLd(logoUrl: string) {
+export async function localBusinessJsonLd(logoUrl: string) {
+  const { business } = await site();
   const data: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'LocalBusiness',

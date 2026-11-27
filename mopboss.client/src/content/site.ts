@@ -1,0 +1,202 @@
+/**
+ * The website's content: the typed defaults in this folder with Linda's published changes
+ * applied. Server components call `await site()`.
+ *
+ * - Published content comes from MopBoss.Server (GET /api/content). It is cached and tagged
+ *   "content": publishing tells the site to refresh (signed /hooks/revalidate), and a safety
+ *   refresh runs every few minutes in case that message was missed.
+ * - If the API can't be reached, the last content fetched successfully is used (a snapshot on
+ *   disk), and failing that the defaults. The website never goes down because of content.
+ * - In Draft Mode (enabled only for signed-in editors via /hooks/preview) drafts are read
+ *   server-to-server with a signed request, so previews are exact and never cached.
+ */
+import { createHmac } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { cacheLife, cacheTag } from 'next/cache';
+import { draftMode } from 'next/headers';
+import { cache } from 'react';
+import type { Headline } from '@/components/ui/Type';
+import { fieldsByPath, getPath, isFact, markerToHeadline, setPath, toE164 } from './editing';
+import * as barrel from './index';
+import { seo } from './seo';
+
+const base = { ...barrel, seo };
+
+export type Social = {
+  facebook: string | null;
+  instagram: string | null;
+  google: string | null;
+  nextdoor: string | null;
+};
+export type Announcement = { message: string; link: 'quote' | 'services' | 'none' };
+export type ContentSource = 'published' | 'snapshot' | 'defaults' | 'draft';
+type Documents = Record<string, { version: number; body: Record<string, unknown> }>;
+type Loaded = { documents: Documents; source: ContentSource; announcement: Announcement | null };
+
+export const CONTENT_TAG = 'content';
+export const SAFETY_REFRESH_SECONDS = 300;
+
+const contentApi = () => process.env.MOPBOSS_CONTENT_API?.trim().replace(/\/$/, '') || null;
+const snapshotFile = () =>
+  process.env.MOPBOSS_CONTENT_SNAPSHOT ||
+  path.join(process.cwd(), '.next', 'cache', 'mopboss-content.json');
+
+/** Signs a server-to-server request to the API (same scheme the API uses for refresh requests). */
+export function sign(secret: string, timestamp: string, body: string): string {
+  return 'sha256=' + createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
+}
+
+async function fetchDocuments(preview: boolean): Promise<Documents> {
+  const api = contentApi();
+  if (!api) throw new Error('MOPBOSS_CONTENT_API is not set');
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (preview) {
+    const secret = process.env.MOPBOSS_SITE_SECRET;
+    if (!secret) throw new Error('MOPBOSS_SITE_SECRET is not set');
+    const ts = Math.floor(Date.now() / 1000).toString();
+    headers['X-MB-Timestamp'] = ts;
+    headers['X-MB-Signature'] = sign(secret, ts, '');
+  }
+  const res = await fetch(`${api}/api/content${preview ? '/preview' : ''}`, {
+    headers,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!res.ok) throw new Error(`content API answered ${res.status}`);
+  return ((await res.json()) as { documents: Documents }).documents;
+}
+
+function activeAnnouncement(documents: Documents, now: number): Announcement | null {
+  const items = (
+    documents.announcements?.body as
+      { items?: Array<Announcement & { startsAt: string; endsAt: string }> } | undefined
+  )?.items;
+  const live = items?.find((a) => Date.parse(a.startsAt) <= now && now < Date.parse(a.endsAt));
+  return live ? { message: live.message, link: live.link } : null;
+}
+
+async function load(): Promise<Loaded> {
+  'use cache';
+  cacheTag(CONTENT_TAG);
+  cacheLife({ stale: 60, revalidate: SAFETY_REFRESH_SECONDS, expire: 60 * 60 * 24 * 30 });
+  const { isEnabled: preview } = await draftMode();
+  const now = Date.now();
+  if (preview) {
+    try {
+      const documents = await fetchDocuments(true);
+      return { documents, source: 'draft', announcement: activeAnnouncement(documents, now) };
+    } catch {
+      // Fall through to published content; the preview banner still shows.
+    }
+  }
+  try {
+    const documents = await fetchDocuments(false);
+    if (!preview) await writeSnapshot(documents);
+    return { documents, source: 'published', announcement: activeAnnouncement(documents, now) };
+  } catch {
+    const snapshot = await readSnapshot();
+    if (snapshot)
+      return {
+        documents: snapshot,
+        source: 'snapshot',
+        announcement: activeAnnouncement(snapshot, now),
+      };
+    return { documents: {}, source: 'defaults', announcement: null };
+  }
+}
+
+async function writeSnapshot(documents: Documents) {
+  try {
+    const file = snapshotFile();
+    await mkdir(/* turbopackIgnore: true */ path.dirname(file), { recursive: true });
+    await writeFile(/* turbopackIgnore: true */ file, JSON.stringify(documents), 'utf8');
+  } catch {
+    // A read-only disk only loses the fallback copy, never the page.
+  }
+}
+
+async function readSnapshot(): Promise<Documents | null> {
+  try {
+    return JSON.parse(
+      await readFile(/* turbopackIgnore: true */ snapshotFile(), 'utf8'),
+    ) as Documents;
+  } catch {
+    return null;
+  }
+}
+
+const clone = <T>(v: T): T => structuredClone(v);
+
+/** Applies the published (or previewed) documents onto fresh copies of the defaults. */
+export function applyDocuments(documents: Documents) {
+  const site = {
+    ...base,
+    business: clone(base.business) as typeof base.business & {
+      address: typeof base.business.address;
+    },
+    linda: clone(base.linda),
+    home: clone(base.home),
+    aboutPage: clone(base.aboutPage),
+    seo: clone(base.seo),
+    social: { facebook: null, instagram: null, google: null, nextdoor: null } as Social,
+  };
+  const root = site as unknown as Record<string, unknown>;
+  const fields: Record<string, string> = {};
+  for (const doc of Object.values(documents))
+    Object.assign(fields, (doc.body as { fields?: Record<string, string> }).fields ?? {});
+
+  for (const [p, value] of Object.entries(fields)) {
+    const def = fieldsByPath[p];
+    if (!def || typeof value !== 'string') continue;
+    if (p.startsWith('business.address') || p === 'business.addressVisibility') continue; // assembled below
+    if (value === '') {
+      if (isFact(p) && p !== 'business.phone.display') setPath(root, p, null);
+      continue; // empty page copy keeps the original wording
+    }
+    setPath(
+      root,
+      p,
+      def.type === 'heading' ? markerToHeadline(value, getPath(base, p) as Headline) : value,
+    );
+  }
+
+  const visibility = fields['business.addressVisibility'] ?? 'none';
+  const city = fields['business.address.addressLocality'];
+  const region = fields['business.address.addressRegion'];
+  site.business.address =
+    visibility === 'none' || !city || !region
+      ? null
+      : visibility === 'city'
+        ? { addressLocality: city, addressRegion: region }
+        : {
+            addressLocality: city,
+            addressRegion: region,
+            streetAddress: fields['business.address.streetAddress'] || undefined,
+            postalCode: fields['business.address.postalCode'] || undefined,
+          };
+
+  const phone = site.business.phone.display;
+  site.business.phone = { display: phone, e164: toE164(phone) };
+  return {
+    ...site,
+    telHref: `tel:${site.business.phone.e164}`,
+    ctaCall: `or call ${phone}`,
+    callLinda: `Call ${phone}`,
+  };
+}
+
+export type Site = ReturnType<typeof applyDocuments> & {
+  announcement: Announcement | null;
+  source: ContentSource;
+};
+
+/** Everything the public pages show, with published changes applied. One load per request. */
+export const site = cache(async (): Promise<Site> => {
+  const loaded = await load();
+  return {
+    ...applyDocuments(loaded.documents),
+    announcement: loaded.announcement,
+    source: loaded.source,
+  };
+});
