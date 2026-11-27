@@ -817,3 +817,55 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127213837_WebsiteContent'
+)
+BEGIN
+    CREATE TABLE [ContentRevisions] (
+        [Id] bigint NOT NULL IDENTITY,
+        [DocumentKey] varchar(40) NOT NULL,
+        [Version] int NOT NULL,
+        [State] varchar(12) NOT NULL,
+        [BodyJson] nvarchar(max) NOT NULL,
+        [BasedOnVersion] int NULL,
+        [CreatedBy] uniqueidentifier NULL,
+        [CreatedAtUtc] datetimeoffset NOT NULL,
+        [UpdatedBy] uniqueidentifier NULL,
+        [UpdatedAtUtc] datetimeoffset NOT NULL,
+        [PublishedBy] uniqueidentifier NULL,
+        [PublishedAtUtc] datetimeoffset NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_ContentRevisions] PRIMARY KEY ([Id])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127213837_WebsiteContent'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_ContentRevisions_DocumentKey_Version] ON [ContentRevisions] ([DocumentKey], [Version]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127213837_WebsiteContent'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_ContentRevisions_Published] ON [ContentRevisions] ([DocumentKey]) WHERE [State] = ''Published''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127213837_WebsiteContent'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261127213837_WebsiteContent', N'10.0.15');
+END;
+
+COMMIT;
+GO
+

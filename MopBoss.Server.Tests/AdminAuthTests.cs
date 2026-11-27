@@ -50,8 +50,9 @@ public class AdminAuthTests(SqlServerFixture sql)
             if (key != "GET api/admin/auth/mfa" && key != "POST api/admin/auth/mfa/confirm")
                 Assert.All(policies, p => Assert.True(p == AdminPolicies.Mfa || p!.StartsWith("perm:"), $"{key} policy {p} must require two-step sign-in"));
 
-            var url = "/" + System.Text.RegularExpressions.Regex.Replace(route, @"\{[^}]+\}", Guid.NewGuid().ToString());
-            var res = method == "GET" ? await anon.GetAsync(url) : await anon.PostAsync(url, new { });
+            var url = "/" + System.Text.RegularExpressions.Regex.Replace(route, @"\{[^}]+\}",
+                m => m.Value.Contains(":int", StringComparison.Ordinal) ? "1" : Guid.NewGuid().ToString());
+            var res = method == "GET" ? await anon.GetAsync(url) : await anon.SendAsync(new HttpMethod(method), url, new { });
             Assert.True(res.StatusCode == HttpStatusCode.Unauthorized, $"{key} answered {(int)res.StatusCode} to an anonymous caller");
         }
     }
@@ -324,7 +325,7 @@ public class AdminAuthTests(SqlServerFixture sql)
     public async Task The_whole_sign_in_lifecycle_works_with_only_the_least_privilege_grants()
     {
         var cs = await sql.NewMigratedDatabaseAsync();
-        var runtime = await sql.RuntimeLoginAsync(cs, expectedGrants: 15);
+        var runtime = await sql.RuntimeLoginAsync(cs, expectedGrants: 16);
         await using var factory = new AdminApiFactory(runtime);
         using var phone = factory.NewDevice();
         var owner = await AdminFlows.ProvisionOwnerAsync(factory, phone);

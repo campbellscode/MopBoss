@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using MopBoss.Server.Admin;
 using MopBoss.Server.Configuration;
+using MopBoss.Server.Content;
 using MopBoss.Server.Data;
 using MopBoss.Server.Health;
 using MopBoss.Server.Notifications;
@@ -42,6 +43,8 @@ namespace MopBoss.Server
             errors.AddRange(StartupValidation.ValidateReverseProxy(proxy));
             errors.AddRange(StartupValidation.ValidateSiteOrigins(env, origins));
             errors.AddRange(StartupValidation.ValidateAdmin(env, adminOptions, keyProtection));
+            var siteOptions = config.GetSection(SiteOptions.Section).Get<SiteOptions>() ?? new SiteOptions();
+            errors.AddRange(StartupValidation.ValidateSiteRefresh(env, siteOptions));
             if (errors.Count > 0)
                 throw new InvalidOperationException(
                     "MopBoss.Server configuration is invalid:" + Environment.NewLine + " - " +
@@ -84,6 +87,8 @@ namespace MopBoss.Server
 
             // Command Center: Identity, cookies, two-step sign-in, CSRF, sessions, audit, key storage.
             builder.AddCommandCenter(keyProtection, smtp);
+            builder.Services.Configure<SiteOptions>(config.GetSection(SiteOptions.Section));
+            builder.Services.AddHttpClient<ISiteRevalidator, SiteRevalidator>();
 
             builder.Services.AddHealthChecks()
                 .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])

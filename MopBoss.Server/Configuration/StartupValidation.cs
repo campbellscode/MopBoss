@@ -184,6 +184,22 @@ public static class StartupValidation
         return errors;
     }
 
+    public static List<string> ValidateSiteRefresh(string environment, MopBoss.Server.Content.SiteOptions site)
+    {
+        var errors = new List<string>();
+        var hasUrl = !string.IsNullOrWhiteSpace(site.RevalidateUrl);
+        var hasSecret = !string.IsNullOrWhiteSpace(site.SharedSecret);
+        if (hasUrl && !hasSecret)
+            errors.Add("Site:RevalidateUrl needs Site:SharedSecret (the same value as the website's MOPBOSS_SITE_SECRET).");
+        if (hasUrl && (!Uri.TryCreate(site.RevalidateUrl, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps)))
+            errors.Add("Site:RevalidateUrl must be an absolute http(s) address.");
+        if (hasSecret && site.SharedSecret!.Length < 32)
+            errors.Add("Site:SharedSecret must be at least 32 characters.");
+        if (hasSecret && site.SharedSecret!.StartsWith("local-development-only", StringComparison.Ordinal) && environment == "Production")
+            errors.Add("Site:SharedSecret is the local development value; Production needs its own secret.");
+        return errors;
+    }
+
     public static List<string> ValidateReverseProxy(ReverseProxyOptions proxy)
     {
         var errors = new List<string>();

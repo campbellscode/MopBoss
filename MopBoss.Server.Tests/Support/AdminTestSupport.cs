@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MopBoss.Server.Admin;
+using MopBoss.Server.Content;
 using MopBoss.Server.Data;
 
 namespace MopBoss.Server.Tests.Support;
@@ -36,10 +37,25 @@ public sealed class CapturingAccountEmailSender : IAccountEmailSender
     }
 }
 
+/// <summary>Records website refresh requests instead of calling a website.</summary>
+public sealed class FakeRevalidator : ISiteRevalidator
+{
+    public RevalidationResult Result { get; set; } = RevalidationResult.Updated;
+    public ConcurrentQueue<string[]> Calls { get; } = new();
+
+    public Task<RevalidationResult> RevalidateAsync(IReadOnlyCollection<string> documentKeys, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue(documentKeys.ToArray());
+        return Task.FromResult(Result);
+    }
+}
+
 /// <summary>The real API (Identity, cookies, antiforgery, sessions) on a disposable SQL Server database, over https.</summary>
 public sealed class AdminApiFactory(string connectionString, string environment = "Testing") : WebApplicationFactory<Program>
 {
     public CapturingAccountEmailSender Emails { get; } = new();
+    public FakeRevalidator Revalidator { get; } = new();
+    public const string SharedSecret = "test-shared-secret-0123456789abcdefghij";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -48,10 +64,13 @@ public sealed class AdminApiFactory(string connectionString, string environment 
         builder.UseSetting("Site:AllowedOrigins:0", "https://mopboss.test");
         builder.UseSetting("Notifications:WorkerEnabled", "false");
         builder.UseSetting("Admin:PublicOrigin", "https://mopboss.test");
+        builder.UseSetting("Site:SharedSecret", SharedSecret);
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IAccountEmailSender>();
             services.AddSingleton<IAccountEmailSender>(Emails);
+            services.RemoveAll<ISiteRevalidator>();
+            services.AddSingleton<ISiteRevalidator>(Revalidator);
         });
     }
 
@@ -76,9 +95,15 @@ public sealed class AdminClient(HttpClient http) : IDisposable
         return res.GetProperty("token").GetString()!;
     }
 
-    public async Task<HttpResponseMessage> PostAsync(string url, object? body = null, bool withToken = true)
+    public Task<HttpResponseMessage> PostAsync(string url, object? body = null, bool withToken = true) =>
+        SendAsync(HttpMethod.Post, url, body, withToken);
+
+    public Task<HttpResponseMessage> PutAsync(string url, object? body = null, bool withToken = true) =>
+        SendAsync(HttpMethod.Put, url, body, withToken);
+
+    public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body = null, bool withToken = true)
     {
-        var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body ?? new { }) };
+        var req = new HttpRequestMessage(method, url) { Content = JsonContent.Create(body ?? new { }) };
         if (withToken) req.Headers.Add(AdminSetup.AntiforgeryHeader, await TokenAsync());
         return await Http.SendAsync(req);
     }

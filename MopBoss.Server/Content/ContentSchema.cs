@@ -1,0 +1,161 @@
+using System.Net.Mail;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace MopBoss.Server.Content;
+
+public sealed record FieldDef(string Path, string Label, string Type, int Max, string[] Options);
+
+public sealed record ValidationOutcome(bool Ok, string? Error, string? CanonicalJson)
+{
+    public static ValidationOutcome Fail(string error) => new(false, error, null);
+}
+
+/// <summary>
+/// Validates website content against mopboss.client/src/content/editable.json (embedded at
+/// build, the same file the editor and the site use) plus the structured documents defined
+/// here. Only known fields, only the allowed types and lengths, no HTML or script anywhere,
+/// links only to the site's own pages, phone numbers and email addresses.
+/// </summary>
+public static partial class ContentSchema
+{
+    public const string Announcements = "announcements";
+    private static readonly Lazy<Dictionary<string, (string Label, Dictionary<string, FieldDef> Fields)>> Fields = new(Load);
+
+    /// <summary>Documents made of structured lists, validated in code.</summary>
+    public static readonly Dictionary<string, string> Structured = new() { [Announcements] = "Announcements" };
+
+    public static IEnumerable<(string Key, string Label)> Documents =>
+        Fields.Value.Select(d => (d.Key, d.Value.Label)).Concat(Structured.Select(s => (s.Key, s.Value)));
+
+    public static bool IsKnown(string key) => Fields.Value.ContainsKey(key) || Structured.ContainsKey(key);
+
+    public static IReadOnlyDictionary<string, FieldDef> FieldsOf(string key) =>
+        Fields.Value.TryGetValue(key, out var d) ? d.Fields : new Dictionary<string, FieldDef>();
+
+    private static Dictionary<string, (string, Dictionary<string, FieldDef>)> Load()
+    {
+        using var stream = typeof(ContentSchema).Assembly.GetManifestResourceStream("editable.json")
+            ?? throw new InvalidOperationException("Embedded editable.json is missing.");
+        using var doc = JsonDocument.Parse(stream);
+        var result = new Dictionary<string, (string, Dictionary<string, FieldDef>)>(StringComparer.Ordinal);
+        foreach (var d in doc.RootElement.GetProperty("documents").EnumerateObject())
+        {
+            var fields = new Dictionary<string, FieldDef>(StringComparer.Ordinal);
+            foreach (var section in d.Value.GetProperty("sections").EnumerateArray())
+                foreach (var f in section.GetProperty("fields").EnumerateArray())
+                {
+                    var def = new FieldDef(
+                        f.GetProperty("path").GetString()!, f.GetProperty("label").GetString()!, f.GetProperty("type").GetString()!,
+                        f.TryGetProperty("max", out var max) ? max.GetInt32() : 254,
+                        f.TryGetProperty("options", out var o) ? o.EnumerateArray().Select(x => x.GetString()!).ToArray() : []);
+                    fields[def.Path] = def;
+                }
+            result[d.Name] = (d.Value.GetProperty("label").GetString()!, fields);
+        }
+        return result;
+    }
+
+    public static ValidationOutcome Validate(string key, JsonElement body)
+    {
+        if (body.ValueKind != JsonValueKind.Object) return ValidationOutcome.Fail("The content isn't in the expected shape.");
+        var raw = body.GetRawText();
+        if (raw.Length > ContentLimits.MaxBodyBytes) return ValidationOutcome.Fail("This is too much content to save at once.");
+        if (key == Announcements) return ValidateAnnouncements(body);
+        if (!Fields.Value.TryGetValue(key, out var doc)) return ValidationOutcome.Fail("Unknown part of the website.");
+
+        if (body.EnumerateObject().Any(p => p.Name != "fields") || !body.TryGetProperty("fields", out var fields) || fields.ValueKind != JsonValueKind.Object)
+            return ValidationOutcome.Fail("The content isn't in the expected shape.");
+        var canonical = new JsonObject();
+        foreach (var p in fields.EnumerateObject())
+        {
+            if (!doc.Fields.TryGetValue(p.Name, out var def)) return ValidationOutcome.Fail("A field isn't one that can be edited.");
+            if (p.Value.ValueKind != JsonValueKind.String) return ValidationOutcome.Fail($"{def.Label}: must be text.");
+            var value = p.Value.GetString()!.Replace("\r\n", "\n");
+            if (def.Type != "multiline" && def.Type != "rich") value = value.Trim();
+            var error = CheckField(def, value);
+            if (error is not null) return ValidationOutcome.Fail($"{def.Label}: {error}");
+            canonical[p.Name] = value;
+        }
+        return new ValidationOutcome(true, null, new JsonObject { ["fields"] = canonical }.ToJsonString());
+    }
+
+    internal static string? CheckField(FieldDef def, string value)
+    {
+        if (value.Length > def.Max) return $"keep it to {def.Max} characters.";
+        if (value.Any(c => char.IsControl(c) && c != '\n')) return "contains characters that can't be used.";
+        var singleLine = def.Type is not ("multiline" or "rich");
+        if (singleLine && value.Contains('\n')) return "must be on one line.";
+        switch (def.Type)
+        {
+            case "text" or "multiline":
+                return null;
+            case "heading":
+                return value.Count(c => c == '*') is 0 or 2 ? null : "use one pair of * around the pink words, or none.";
+            case "rich":
+                foreach (Match m in LinkPattern().Matches(value))
+                    if (!SafeLinkTarget(m.Groups[2].Value)) return "links can only go to your own pages, a phone number or an email address.";
+                return null;
+            case "email":
+                return value.Length == 0 || (MailAddress.TryCreate(value, out var a) && a.Address == value) ? null : "isn't a valid email address.";
+            case "phone":
+                var digits = value.Count(char.IsDigit);
+                if (value.Length == 0) return def.Path == "business.phone.display" ? "can't be empty." : null;
+                return digits is >= 10 and <= 15 && PhonePattern().IsMatch(value) ? null : "isn't a valid phone number.";
+            case "url":
+                return value.Length == 0 || (Uri.TryCreate(value, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(u.UserInfo))
+                    ? null : "must be a web address starting with https://.";
+            case "select":
+                return def.Options.Contains(value) ? null : "choose one of the options.";
+            default:
+                return "can't be edited here.";
+        }
+    }
+
+    /// <summary>Internal page paths, tel: and mailto: only. Never javascript:, data: or other sites.</summary>
+    public static bool SafeLinkTarget(string target) =>
+        InternalPath().IsMatch(target) || TelLink().IsMatch(target)
+        || (target.StartsWith("mailto:", StringComparison.Ordinal) && MailAddress.TryCreate(target[7..], out var m) && m.Address == target[7..]);
+
+    private static ValidationOutcome ValidateAnnouncements(JsonElement body)
+    {
+        if (body.EnumerateObject().Any(p => p.Name != "items") || !body.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
+            return ValidationOutcome.Fail("The announcements aren't in the expected shape.");
+        if (items.GetArrayLength() > 20) return ValidationOutcome.Fail("Keep to 20 announcements or fewer.");
+        var list = new JsonArray();
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || item.EnumerateObject().Any(p => p.Name is not ("id" or "message" or "link" or "startsAt" or "endsAt")))
+                return ValidationOutcome.Fail("An announcement isn't in the expected shape.");
+            string Str(string name) => item.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+            var message = Str("message");
+            if (message.Length is 0 or > 120 || message.Any(char.IsControl)) return ValidationOutcome.Fail("Each announcement needs a message of up to 120 characters on one line.");
+            var link = Str("link");
+            if (link is not ("quote" or "services" or "none")) return ValidationOutcome.Fail("Choose where the announcement links to.");
+            if (!Guid.TryParse(Str("id"), out var id)) return ValidationOutcome.Fail("An announcement is missing its id.");
+            if (!DateTimeOffset.TryParse(Str("startsAt"), out var start) || !DateTimeOffset.TryParse(Str("endsAt"), out var end))
+                return ValidationOutcome.Fail("Each announcement needs a start and an end date.");
+            if (end <= start) return ValidationOutcome.Fail("An announcement must end after it starts.");
+            if (end - start > TimeSpan.FromDays(366)) return ValidationOutcome.Fail("An announcement can run for a year at most.");
+            list.Add(new JsonObject
+            {
+                ["id"] = id.ToString(),
+                ["message"] = message,
+                ["link"] = link,
+                ["startsAt"] = start.ToUniversalTime().ToString("O"),
+                ["endsAt"] = end.ToUniversalTime().ToString("O"),
+            });
+        }
+        return new ValidationOutcome(true, null, new JsonObject { ["items"] = list }.ToJsonString());
+    }
+
+    [GeneratedRegex(@"\[([^\]\n]{1,120})\]\(([^)\s]{1,300})\)")]
+    private static partial Regex LinkPattern();
+    [GeneratedRegex(@"^/(?!/)[A-Za-z0-9/_\-#]*$")]
+    private static partial Regex InternalPath();
+    [GeneratedRegex(@"^tel:\+?[0-9]{7,15}$")]
+    private static partial Regex TelLink();
+    [GeneratedRegex(@"^[0-9+()\-. ]+$")]
+    private static partial Regex PhonePattern();
+}

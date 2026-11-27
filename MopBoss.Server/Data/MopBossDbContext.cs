@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using MopBoss.Server.Admin;
+using MopBoss.Server.Content;
 
 namespace MopBoss.Server.Data;
 
@@ -12,6 +13,7 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
     public DbSet<NotificationOutbox> NotificationOutbox => Set<NotificationOutbox>();
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
     public DbSet<QuoteActivity> QuoteActivity => Set<QuoteActivity>();
+    public DbSet<ContentRevision> ContentRevisions => Set<ContentRevision>();
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
     public DbSet<AdminAuditEvent> AdminAuditEvents => Set<AdminAuditEvent>();
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
@@ -20,6 +22,19 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
     {
         base.OnModelCreating(modelBuilder); // Identity tables
         ConfigureAdmin(modelBuilder);
+
+        modelBuilder.Entity<ContentRevision>(e =>
+        {
+            e.ToTable("ContentRevisions");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.DocumentKey).HasMaxLength(ContentLimits.Key).IsUnicode(false);
+            e.Property(r => r.State).HasConversion<string>().HasMaxLength(12).IsUnicode(false);
+            e.Property(r => r.RowVersion).IsRowVersion();
+            e.HasIndex(r => new { r.DocumentKey, r.Version }).IsUnique();
+            // At most one draft and one live version per area of the website.
+            e.HasIndex(r => r.DocumentKey).IsUnique().HasFilter("[State] = 'Draft'").HasDatabaseName("UX_ContentRevisions_Draft");
+            e.HasIndex(r => r.DocumentKey).IsUnique().HasFilter("[State] = 'Published'").HasDatabaseName("UX_ContentRevisions_Published");
+        });
 
         modelBuilder.Entity<QuoteRequest>(e =>
         {
