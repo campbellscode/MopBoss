@@ -91,6 +91,7 @@ export const NAV: NavItem[] = [
     permission: 'Content.Edit',
   },
   { href: '/admin/account', label: 'Account & security', icon: 'shield', group: 'You' },
+  { href: '/admin/help', label: 'Help', icon: 'help', group: 'You' },
 ];
 
 /** The phone tab bar: the most-used sections; everything else is under More. */

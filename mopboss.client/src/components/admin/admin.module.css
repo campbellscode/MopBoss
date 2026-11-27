@@ -1891,3 +1891,50 @@ textarea.input {
   background: rgba(255, 255, 255, 0.94);
   color: var(--ink);
 }
+
+/* ------------------------------------------------------------ help */
+.help {
+  padding: 0;
+}
+.help summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  min-height: 56px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+  list-style: none;
+}
+.help summary::-webkit-details-marker {
+  display: none;
+}
+.help summary::after {
+  content: '+';
+  margin-left: auto;
+  font-size: 22px;
+  color: var(--muted);
+}
+.help[open] summary::after {
+  content: '–';
+}
+.help summary:focus-visible {
+  outline: 3px solid var(--pink);
+  outline-offset: -3px;
+  border-radius: var(--r-lg);
+}
+.help ol {
+  margin: 0 18px 12px 40px;
+  padding: 0;
+  line-height: 1.6;
+}
+.help ol li + li {
+  margin-top: 6px;
+}
+.help > p {
+  margin: 0 18px 12px;
+}
+.help > a {
+  margin: 0 18px 16px;
+}
