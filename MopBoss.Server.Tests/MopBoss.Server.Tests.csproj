@@ -24,4 +24,7 @@
     <ProjectReference Include="..\MopBoss.Server\MopBoss.Server.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="Fixtures\media\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

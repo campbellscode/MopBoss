@@ -27,7 +27,8 @@ public record PublishResult(int Version, string Website, string Message);
 [ApiController]
 [Route("api/admin/content")]
 [Authorize(Policy = AdminPolicies.Mfa)]
-public class ContentController(MopBossDbContext db, TimeProvider clock, AuditLog audit, ISiteRevalidator site) : ControllerBase
+public class ContentController(MopBossDbContext db, TimeProvider clock, AuditLog audit, ISiteRevalidator site, ContentReferences references)
+    : ControllerBase
 {
     public const string Changed = "This was changed somewhere else (another tab or device). Reload to see the latest before saving.";
 
@@ -63,6 +64,8 @@ public class ContentController(MopBossDbContext db, TimeProvider clock, AuditLog
         if (!ContentSchema.IsKnown(key)) return NotFound();
         var outcome = ContentSchema.Validate(key, request.Body);
         if (!outcome.Ok) return BadRequest(AuthController.Problem400(outcome.Error!));
+        var referenceError = await references.CheckAsync(key, outcome.CanonicalJson!, publishing: false, HttpContext.RequestAborted);
+        if (referenceError is not null) return BadRequest(AuthController.Problem400(referenceError));
 
         var now = clock.GetUtcNow();
         var draft = await db.ContentRevisions.SingleOrDefaultAsync(r => r.DocumentKey == key && r.State == RevisionState.Draft);
@@ -131,6 +134,9 @@ public class ContentController(MopBossDbContext db, TimeProvider clock, AuditLog
                 await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
                 var draft = await db.ContentRevisions.SingleOrDefaultAsync(r => r.DocumentKey == key && r.State == RevisionState.Draft);
                 if (draft is null || !Matches(draft, request.Token)) throw new DbUpdateConcurrencyException();
+                // Checked inside the transaction: photos, descriptions and permissions as they are now.
+                var notReady = await references.CheckAsync(key, draft.BodyJson, publishing: true, cancellationToken);
+                if (notReady is not null) throw new NotReadyToPublishException(notReady);
                 db.Entry(draft).Property(r => r.RowVersion).OriginalValue = Convert.FromBase64String(request.Token!);
                 var current = await db.ContentRevisions.SingleOrDefaultAsync(r => r.DocumentKey == key && r.State == RevisionState.Published);
                 if (current is not null)
@@ -149,6 +155,10 @@ public class ContentController(MopBossDbContext db, TimeProvider clock, AuditLog
         catch (DbUpdateConcurrencyException)
         {
             return Conflict(Problem409());
+        }
+        catch (NotReadyToPublishException ex)
+        {
+            return BadRequest(AuthController.Problem400(ex.Message));
         }
         await audit.WriteAsync("content.publish", true, targetType: "Content", targetId: key, summary: $"Published v{version}");
 
@@ -248,7 +258,21 @@ public class PublicContentController(MopBossDbContext db, Microsoft.Extensions.O
             .Select(r => new { r.DocumentKey, r.Version, r.BodyJson }).ToListAsync();
         var documents = rows.ToDictionary(r => r.DocumentKey,
             r => new { version = r.Version, body = JsonDocument.Parse(r.BodyJson).RootElement.Clone() });
-        return Ok(new { documents });
+        return Ok(new { documents, media = await MediaFor(rows.Select(r => (r.DocumentKey, r.BodyJson))) });
+    }
+
+    public record MediaInfo(string Src, int Width, int Height, string Alt, IReadOnlyList<int> Widths);
+
+    /// <summary>Address, size and description of each library photo the documents use.</summary>
+    private async Task<Dictionary<Guid, MediaInfo>> MediaFor(IEnumerable<(string Key, string BodyJson)> documents)
+    {
+        var ids = documents.SelectMany(d => ContentReferences.PhotoIds(d.Key, d.BodyJson)).Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        var assets = await db.MediaAssets.AsNoTracking()
+            .Where(a => ids.Contains(a.Id) && a.ArchivedAtUtc == null)
+            .ToListAsync();
+        return assets.ToDictionary(a => a.Id,
+            a => new MediaInfo($"/media/{a.PublicId}", a.Width, a.Height, a.AltText, a.VariantWidths));
     }
 
     /// <summary>
@@ -264,11 +288,14 @@ public class PublicContentController(MopBossDbContext db, Microsoft.Extensions.O
         var rows = await db.ContentRevisions.AsNoTracking()
             .Where(r => r.State == RevisionState.Published || r.State == RevisionState.Draft)
             .Select(r => new { r.DocumentKey, r.Version, r.State, r.BodyJson }).ToListAsync();
-        var documents = rows.GroupBy(r => r.DocumentKey).ToDictionary(g => g.Key, g =>
-        {
-            var r = g.FirstOrDefault(x => x.State == RevisionState.Draft) ?? g.First();
-            return new { version = r.Version, body = JsonDocument.Parse(r.BodyJson).RootElement.Clone() };
-        });
-        return Ok(new { documents });
+        var chosen = rows.GroupBy(r => r.DocumentKey)
+            .Select(g => g.FirstOrDefault(x => x.State == RevisionState.Draft) ?? g.First())
+            .ToList();
+        var documents = chosen.ToDictionary(r => r.DocumentKey,
+            r => new { version = r.Version, body = JsonDocument.Parse(r.BodyJson).RootElement.Clone() });
+        return Ok(new { documents, media = await MediaFor(chosen.Select(r => (r.DocumentKey, r.BodyJson))) });
     }
 }
+
+/// <summary>Publishing stopped because something isn't ready (shown to Linda as is).</summary>
+public sealed class NotReadyToPublishException(string message) : Exception(message);

@@ -22,10 +22,18 @@ public static partial class ContentSchema
 {
     public const string Announcements = "announcements";
     public const string Services = "services";
+    public const string Gallery = "gallery";
+    public const string Testimonials = "testimonials";
     private static readonly Lazy<Dictionary<string, (string Label, Dictionary<string, FieldDef> Fields)>> Fields = new(Load);
 
     /// <summary>Documents made of structured lists, validated in code.</summary>
-    public static readonly Dictionary<string, string> Structured = new() { [Services] = "Services", [Announcements] = "Announcements" };
+    public static readonly Dictionary<string, string> Structured = new()
+    {
+        [Services] = "Services",
+        [Gallery] = "Before & after photos",
+        [Testimonials] = "Reviews",
+        [Announcements] = "Announcements",
+    };
 
     public static IEnumerable<(string Key, string Label)> Documents =>
         Fields.Value.Select(d => (d.Key, d.Value.Label)).Concat(Structured.Select(s => (s.Key, s.Value)));
@@ -65,6 +73,8 @@ public static partial class ContentSchema
         if (raw.Length > ContentLimits.MaxBodyBytes) return ValidationOutcome.Fail("This is too much content to save at once.");
         if (key == Announcements) return ValidateAnnouncements(body);
         if (key == Services) return ValidateServices(body);
+        if (key == Gallery) return ValidateGallery(body);
+        if (key == Testimonials) return ValidateTestimonials(body);
         if (!Fields.Value.TryGetValue(key, out var doc)) return ValidationOutcome.Fail("Unknown part of the website.");
 
         if (body.EnumerateObject().Any(p => p.Name != "fields") || !body.TryGetProperty("fields", out var fields) || fields.ValueKind != JsonValueKind.Object)
@@ -147,6 +157,88 @@ public static partial class ContentSchema
                 ["link"] = link,
                 ["startsAt"] = start.ToUniversalTime().ToString("O"),
                 ["endsAt"] = end.ToUniversalTime().ToString("O"),
+            });
+        }
+        return new ValidationOutcome(true, null, new JsonObject { ["items"] = list }.ToJsonString());
+    }
+
+    private static readonly Lazy<string[]> Categories = new(() =>
+    {
+        using var stream = typeof(ContentSchema).Assembly.GetManifestResourceStream("editable.json")!;
+        using var doc = JsonDocument.Parse(stream);
+        return doc.RootElement.GetProperty("galleryCategories").EnumerateArray().Select(e => e.GetString()!).ToArray();
+    });
+
+    public static IReadOnlyList<string> GalleryCategories => Categories.Value;
+
+    /// <summary>
+    /// Before-and-after pairs from the media library. Photo ids are checked against the library
+    /// by <see cref="ContentReferences"/>; here only the shape and wording.
+    /// </summary>
+    private static ValidationOutcome ValidateGallery(JsonElement body)
+    {
+        if (body.EnumerateObject().Any(p => p.Name != "items") || !body.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
+            return ValidationOutcome.Fail("The gallery isn't in the expected shape.");
+        if (items.GetArrayLength() > 40) return ValidationOutcome.Fail("Keep to 40 photo pairs or fewer.");
+        var list = new JsonArray();
+        var ids = new HashSet<Guid>();
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || item.EnumerateObject().Any(p => p.Name is not ("id" or "category" or "before" or "after" or "caption")))
+                return ValidationOutcome.Fail("A photo pair isn't in the expected shape.");
+            string Str(string name) => item.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+            if (!Guid.TryParse(Str("id"), out var id) || !ids.Add(id)) return ValidationOutcome.Fail("A photo pair is missing its id.");
+            if (!Guid.TryParse(Str("before"), out var before) || !Guid.TryParse(Str("after"), out var after))
+                return ValidationOutcome.Fail("Each pair needs a before photo and an after photo.");
+            if (before == after) return ValidationOutcome.Fail("Choose two different photos for before and after.");
+            var category = Str("category");
+            if (!GalleryCategories.Contains(category)) return ValidationOutcome.Fail("Choose a room for each photo pair.");
+            var caption = Str("caption");
+            if (caption.Length > 80 || caption.Any(char.IsControl)) return ValidationOutcome.Fail("Keep each caption to 80 characters on one line.");
+            list.Add(new JsonObject
+            {
+                ["id"] = id.ToString(),
+                ["category"] = category,
+                ["before"] = before.ToString(),
+                ["after"] = after.ToString(),
+                ["caption"] = caption,
+            });
+        }
+        return new ValidationOutcome(true, null, new JsonObject { ["items"] = list }.ToJsonString());
+    }
+
+    /// <summary>Customer reviews, each with the customer's permission recorded.</summary>
+    private static ValidationOutcome ValidateTestimonials(JsonElement body)
+    {
+        if (body.EnumerateObject().Any(p => p.Name != "items") || !body.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
+            return ValidationOutcome.Fail("The reviews aren't in the expected shape.");
+        if (items.GetArrayLength() > 30) return ValidationOutcome.Fail("Keep to 30 reviews or fewer.");
+        var list = new JsonArray();
+        var ids = new HashSet<Guid>();
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object
+                || item.EnumerateObject().Any(p => p.Name is not ("id" or "quote" or "firstName" or "neighborhood" or "date" or "permission")))
+                return ValidationOutcome.Fail("A review isn't in the expected shape.");
+            string Str(string name) => item.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+            if (!Guid.TryParse(Str("id"), out var id) || !ids.Add(id)) return ValidationOutcome.Fail("A review is missing its id.");
+            var quote = Str("quote").Replace("\r\n", "\n");
+            if (quote.Length is 0 or > 400 || quote.Any(c => char.IsControl(c) && c != '\n')) return ValidationOutcome.Fail("Each review needs the customer's words, up to 400 characters.");
+            var firstName = Str("firstName");
+            if (firstName.Length is 0 or > 40 || firstName.Any(char.IsControl)) return ValidationOutcome.Fail("Each review needs the customer's first name (up to 40 characters).");
+            var neighborhood = Str("neighborhood");
+            var date = Str("date");
+            if (neighborhood.Length > 60 || date.Length > 30 || neighborhood.Any(char.IsControl) || date.Any(char.IsControl))
+                return ValidationOutcome.Fail("Keep the area to 60 characters and the date to 30.");
+            var permission = item.TryGetProperty("permission", out var p) && p.ValueKind == JsonValueKind.True;
+            list.Add(new JsonObject
+            {
+                ["id"] = id.ToString(),
+                ["quote"] = quote,
+                ["firstName"] = firstName,
+                ["neighborhood"] = neighborhood,
+                ["date"] = date,
+                ["permission"] = permission,
             });
         }
         return new ValidationOutcome(true, null, new JsonObject { ["items"] = list }.ToJsonString());

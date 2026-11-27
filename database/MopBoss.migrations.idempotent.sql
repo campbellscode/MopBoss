@@ -905,3 +905,59 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127224146_MediaLibrary'
+)
+BEGIN
+    CREATE TABLE [MediaAssets] (
+        [Id] uniqueidentifier NOT NULL,
+        [PublicId] varchar(22) NOT NULL,
+        [FileName] nvarchar(120) NOT NULL,
+        [Width] int NOT NULL,
+        [Height] int NOT NULL,
+        [Bytes] bigint NOT NULL,
+        [Variants] varchar(40) NOT NULL,
+        [AltText] nvarchar(200) NOT NULL,
+        [PermissionConfirmed] bit NOT NULL,
+        [PermissionConfirmedBy] uniqueidentifier NULL,
+        [PermissionConfirmedAtUtc] datetimeoffset NULL,
+        [CreatedBy] uniqueidentifier NULL,
+        [CreatedAtUtc] datetimeoffset NOT NULL,
+        [UpdatedBy] uniqueidentifier NULL,
+        [UpdatedAtUtc] datetimeoffset NOT NULL,
+        [ArchivedAtUtc] datetimeoffset NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_MediaAssets] PRIMARY KEY ([Id])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127224146_MediaLibrary'
+)
+BEGIN
+    CREATE INDEX [IX_MediaAssets_CreatedAtUtc] ON [MediaAssets] ([CreatedAtUtc]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127224146_MediaLibrary'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_MediaAssets_PublicId] ON [MediaAssets] ([PublicId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127224146_MediaLibrary'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261127224146_MediaLibrary', N'10.0.15');
+END;
+
+COMMIT;
+GO
+

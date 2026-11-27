@@ -157,7 +157,7 @@ public class AdminContentTests(SqlServerFixture sql)
     public async Task Publishing_works_with_only_the_least_privilege_grants()
     {
         var cs = await sql.NewMigratedDatabaseAsync();
-        var (factory, owner) = await SignedInAsync(await sql.RuntimeLoginAsync(cs, expectedGrants: 16));
+        var (factory, owner) = await SignedInAsync(await sql.RuntimeLoginAsync(cs, expectedGrants: 17));
         await using var _ = factory;
         var d = (await Json(await owner.PutAsync("/api/admin/content/seo/draft", new { body = Fields(("seo.home.title", "Mop Boss")), token = (string?)null }))).GetProperty("draft");
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync("/api/admin/content/seo/publish", new { token = d.GetProperty("token").GetString() })).StatusCode);
@@ -202,5 +202,12 @@ public class AdminContentTests(SqlServerFixture sql)
         var dev = new SiteOptions { RevalidateUrl = "http://h/x", SharedSecret = "local-development-only-shared-secret-never-use-in-production" };
         Assert.Empty(StartupValidation.ValidateSiteRefresh("Development", dev));
         Assert.Contains(StartupValidation.ValidateSiteRefresh("Production", dev), e => e.Contains("local development value"));
+
+        var app = Path.Combine(Path.GetTempPath(), "mb-app");
+        Assert.Contains(StartupValidation.ValidateMedia("Production", new Media.MediaOptions(), app), e => e.Contains("required in Production"));
+        Assert.Contains(StartupValidation.ValidateMedia("Production", new Media.MediaOptions { Root = Path.Combine(app, "wwwroot", "media") }, app), e => e.Contains("outside the application"));
+        Assert.Contains(StartupValidation.ValidateMedia("Production", new Media.MediaOptions { Root = "media" }, app), e => e.Contains("absolute"));
+        Assert.Empty(StartupValidation.ValidateMedia("Production", new Media.MediaOptions { Root = Path.Combine(Path.GetTempPath(), "mb-media") }, app));
+        Assert.Empty(StartupValidation.ValidateMedia("Development", new Media.MediaOptions(), app));
     }
 }

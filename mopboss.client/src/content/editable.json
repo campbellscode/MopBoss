@@ -1,5 +1,6 @@
 {
   "$comment": "What Linda can edit in the Command Center. Shared by the editor, the API's validator (embedded at build) and the site's merge. Each path points into the typed content (src/content). Only words are editable; layout, styling and the number of items stay in code. Types: text (one line), multiline, heading (*accent* marks the pink words), rich (paragraphs; **bold**, *italic*, [link](/page | tel: | mailto:)), email, phone, url (https only), select.",
+  "galleryCategories": ["Kitchens", "Bathrooms", "Living spaces", "Move-outs"],
   "documents": {
     "home": {
       "label": "Homepage",

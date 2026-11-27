@@ -14,6 +14,7 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
     public DbSet<QuoteActivity> QuoteActivity => Set<QuoteActivity>();
     public DbSet<ContentRevision> ContentRevisions => Set<ContentRevision>();
+    public DbSet<Media.MediaAsset> MediaAssets => Set<Media.MediaAsset>();
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
     public DbSet<AdminAuditEvent> AdminAuditEvents => Set<AdminAuditEvent>();
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
@@ -22,6 +23,20 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
     {
         base.OnModelCreating(modelBuilder); // Identity tables
         ConfigureAdmin(modelBuilder);
+
+        modelBuilder.Entity<Media.MediaAsset>(e =>
+        {
+            e.ToTable("MediaAssets");
+            e.HasKey(a => a.Id);
+            e.Property(a => a.PublicId).HasMaxLength(Media.MediaLimits.PublicId).IsUnicode(false);
+            e.HasIndex(a => a.PublicId).IsUnique();
+            e.Property(a => a.FileName).HasMaxLength(Media.MediaLimits.FileName);
+            e.Property(a => a.AltText).HasMaxLength(Media.MediaLimits.AltText);
+            e.Property(a => a.Variants).HasMaxLength(Media.MediaLimits.Variants).IsUnicode(false);
+            e.Property(a => a.RowVersion).IsRowVersion();
+            e.Ignore(a => a.VariantWidths);
+            e.HasIndex(a => a.CreatedAtUtc);
+        });
 
         modelBuilder.Entity<ContentRevision>(e =>
         {

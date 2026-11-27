@@ -45,6 +45,9 @@ namespace MopBoss.Server
             errors.AddRange(StartupValidation.ValidateAdmin(env, adminOptions, keyProtection));
             var siteOptions = config.GetSection(SiteOptions.Section).Get<SiteOptions>() ?? new SiteOptions();
             errors.AddRange(StartupValidation.ValidateSiteRefresh(env, siteOptions));
+            errors.AddRange(StartupValidation.ValidateMedia(env,
+                builder.Configuration.GetSection(MopBoss.Server.Media.MediaOptions.Section).Get<MopBoss.Server.Media.MediaOptions>() ?? new(),
+                builder.Environment.ContentRootPath));
             if (errors.Count > 0)
                 throw new InvalidOperationException(
                     "MopBoss.Server configuration is invalid:" + Environment.NewLine + " - " +
@@ -57,6 +60,8 @@ namespace MopBoss.Server
                 k.AddServerHeader = false;
             });
 
+            // Uploads: authorization runs before any content-type check, so strangers always get 401.
+            builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(o => o.SuppressConsumesConstraintForFormFileParameters = true);
             builder.Services.AddControllers().AddJsonOptions(o =>
                 o.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
             // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
@@ -74,6 +79,15 @@ namespace MopBoss.Server
                 options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3)));
             builder.Services.AddScoped<QuoteSubmissionService>();
             builder.Services.AddScoped<ServiceCatalog>();
+            builder.Services.AddScoped<MopBoss.Server.Content.ContentReferences>();
+            builder.Services.Configure<MopBoss.Server.Media.MediaOptions>(
+                builder.Configuration.GetSection(MopBoss.Server.Media.MediaOptions.Section));
+            builder.Services.AddSingleton<MopBoss.Server.Media.ImageProcessor>();
+            builder.Services.AddSingleton<MopBoss.Server.Media.IMediaStorage, MopBoss.Server.Media.FileSystemMediaStorage>();
+            builder.Services.AddScoped<MopBoss.Server.Content.ContentReferences>();
+            builder.Services.Configure<MopBoss.Server.Media.MediaOptions>(builder.Configuration.GetSection(MopBoss.Server.Media.MediaOptions.Section));
+            builder.Services.AddSingleton<MopBoss.Server.Media.ImageProcessor>();
+            builder.Services.AddSingleton<MopBoss.Server.Media.IMediaStorage, MopBoss.Server.Media.FileSystemMediaStorage>();
 
             // Notifications: queued in the outbox with each request, delivered in the background.
             builder.Services.Configure<SmtpOptions>(config.GetSection(SmtpOptions.Section));

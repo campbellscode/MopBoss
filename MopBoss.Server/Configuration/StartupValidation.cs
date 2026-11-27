@@ -200,6 +200,29 @@ public static class StartupValidation
         return errors;
     }
 
+    /// <summary>Photos must survive redeploys: in Production they live outside the app folder.</summary>
+    public static List<string> ValidateMedia(string environment, MopBoss.Server.Media.MediaOptions media, string contentRoot)
+    {
+        var errors = new List<string>();
+        if (environment == "Production" && string.IsNullOrWhiteSpace(media.Root))
+            errors.Add("Media:Root is required in Production: a folder outside the application, included in backups.");
+        if (!string.IsNullOrWhiteSpace(media.Root))
+        {
+            if (!Path.IsPathFullyQualified(media.Root))
+                errors.Add("Media:Root must be an absolute path.");
+            else
+            {
+                var root = Path.GetFullPath(media.Root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                var app = Path.GetFullPath(contentRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (root.StartsWith(app, StringComparison.OrdinalIgnoreCase) || app.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    errors.Add("Media:Root must be outside the application folder, or a redeploy could delete the photos.");
+            }
+        }
+        if (media.MaxUploadBytes is <= 0 or > MopBoss.Server.Media.MediaController.MaxRequestBytes - 1024 * 1024)
+            errors.Add("Media:MaxUploadBytes must be between 1 byte and 25 MB.");
+        return errors;
+    }
+
     public static List<string> ValidateReverseProxy(ReverseProxyOptions proxy)
     {
         var errors = new List<string>();

@@ -57,6 +57,9 @@ public sealed class AdminApiFactory(string connectionString, string environment 
     public FakeRevalidator Revalidator { get; } = new();
     public const string SharedSecret = "test-shared-secret-0123456789abcdefghij";
 
+    /// <summary>A throwaway photo folder for this test host.</summary>
+    public string MediaRoot { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mopboss-media-tests", Guid.NewGuid().ToString("N"));
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
@@ -65,6 +68,7 @@ public sealed class AdminApiFactory(string connectionString, string environment 
         builder.UseSetting("Notifications:WorkerEnabled", "false");
         builder.UseSetting("Admin:PublicOrigin", "https://mopboss.test");
         builder.UseSetting("Site:SharedSecret", SharedSecret);
+        builder.UseSetting("Media:Root", MediaRoot);
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IAccountEmailSender>();
@@ -105,6 +109,18 @@ public sealed class AdminClient(HttpClient http) : IDisposable
     {
         var req = new HttpRequestMessage(method, url) { Content = JsonContent.Create(body ?? new { }) };
         if (withToken) req.Headers.Add(AdminSetup.AntiforgeryHeader, await TokenAsync());
+        return await Http.SendAsync(req);
+    }
+
+    public async Task<HttpResponseMessage> UploadAsync(string url, string fileName, byte[] bytes, IDictionary<string, string>? fields = null)
+    {
+        var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+        form.Add(file, "file", fileName);
+        foreach (var (k, v) in fields ?? new Dictionary<string, string>()) form.Add(new StringContent(v), k);
+        var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
+        req.Headers.Add(AdminSetup.AntiforgeryHeader, await TokenAsync());
         return await Http.SendAsync(req);
     }
 
