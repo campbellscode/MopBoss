@@ -441,6 +441,59 @@ namespace MopBoss.Server.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MopBoss.Server.Data.QuoteActivity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<Guid>("QuoteRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("ToStatus")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("QuoteRequestId", "Id");
+
+                    b.ToTable("QuoteActivity", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_QuoteActivity_Amount", "[Amount] IS NULL OR [Amount] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("MopBoss.Server.Data.QuoteRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -453,12 +506,19 @@ namespace MopBoss.Server.Data.Migrations
                     b.Property<int>("Bedrooms")
                         .HasColumnType("int");
 
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("Email")
                         .HasMaxLength(254)
                         .HasColumnType("nvarchar(254)");
+
+                    b.Property<DateTimeOffset?>("FollowUpDueUtc")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<string>("Frequency")
                         .IsRequired()
@@ -490,11 +550,24 @@ namespace MopBoss.Server.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<decimal?>("QuotedPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
                     b.Property<string>("Reference")
                         .IsRequired()
                         .HasMaxLength(12)
                         .IsUnicode(false)
                         .HasColumnType("varchar(12)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("ScheduledForUtc")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<string>("Service")
                         .IsRequired()
@@ -522,6 +595,9 @@ namespace MopBoss.Server.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("FollowUpDueUtc")
+                        .HasFilter("[FollowUpDueUtc] IS NOT NULL");
 
                     b.HasIndex("Reference")
                         .IsUnique();
@@ -624,8 +700,21 @@ namespace MopBoss.Server.Data.Migrations
                     b.Navigation("QuoteRequest");
                 });
 
+            modelBuilder.Entity("MopBoss.Server.Data.QuoteActivity", b =>
+                {
+                    b.HasOne("MopBoss.Server.Data.QuoteRequest", "QuoteRequest")
+                        .WithMany("Activity")
+                        .HasForeignKey("QuoteRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("QuoteRequest");
+                });
+
             modelBuilder.Entity("MopBoss.Server.Data.QuoteRequest", b =>
                 {
+                    b.Navigation("Activity");
+
                     b.Navigation("IdempotencyKeys");
 
                     b.Navigation("Notification");

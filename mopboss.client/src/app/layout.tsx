@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Suspense } from 'react';
 import { RevealObserver } from '@/components/layout/RevealObserver';
 import { seo, siteUrl } from '@/content/seo';
 import { fontVariables } from './fonts';
@@ -33,7 +34,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
     <html lang="en" className={fontVariables}>
       <body>
         {children}
-        <RevealObserver />
+        <Suspense fallback={null}>
+          <RevealObserver />
+        </Suspense>
       </body>
     </html>
   );

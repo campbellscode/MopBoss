@@ -25,6 +25,7 @@ CREATE USER [<RUNTIME_USER>] WITH PASSWORD = '<RUNTIME_PASSWORD_FROM_SECRET_MANA
 GRANT SELECT, INSERT, UPDATE ON dbo.QuoteRequests      TO [<RUNTIME_USER>];
 GRANT SELECT, INSERT, UPDATE ON dbo.NotificationOutbox TO [<RUNTIME_USER>];
 GRANT SELECT, INSERT         ON dbo.IdempotencyKeys    TO [<RUNTIME_USER>];
+GRANT SELECT, INSERT         ON dbo.QuoteActivity      TO [<RUNTIME_USER>]; -- append-only history
 GRANT SELECT ON dbo.__EFMigrationsHistory              TO [<RUNTIME_USER>]; -- readiness only
 -- Command Center sign-in (ASP.NET Core Identity), devices, audit trail and key ring.
 GRANT SELECT, INSERT, UPDATE ON dbo.AspNetUsers        TO [<RUNTIME_USER>]; -- INSERT: owner-provisioning command

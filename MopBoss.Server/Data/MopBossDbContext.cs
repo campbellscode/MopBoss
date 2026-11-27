@@ -11,6 +11,7 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
     public DbSet<QuoteRequest> QuoteRequests => Set<QuoteRequest>();
     public DbSet<NotificationOutbox> NotificationOutbox => Set<NotificationOutbox>();
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
+    public DbSet<QuoteActivity> QuoteActivity => Set<QuoteActivity>();
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
     public DbSet<AdminAuditEvent> AdminAuditEvents => Set<AdminAuditEvent>();
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
@@ -47,6 +48,24 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
             e.Property(q => q.Notes).HasMaxLength(QuoteLimits.Notes);
             e.HasIndex(q => q.CreatedAtUtc);
             e.HasIndex(q => new { q.Status, q.CreatedAtUtc });
+            e.Property(q => q.QuotedPrice).HasPrecision(10, 2);
+            e.Property(q => q.CancelReason).HasMaxLength(QuoteLimits.CancelReason);
+            e.Property(q => q.RowVersion).IsRowVersion();
+            e.HasIndex(q => q.FollowUpDueUtc).HasFilter("[FollowUpDueUtc] IS NOT NULL");
+        });
+
+        modelBuilder.Entity<QuoteActivity>(e =>
+        {
+            e.ToTable("QuoteActivity", t => t.HasCheckConstraint("CK_QuoteActivity_Amount", "[Amount] IS NULL OR [Amount] >= 0"));
+            e.HasKey(a => a.Id);
+            e.Property(a => a.Kind).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+            e.Property(a => a.FromStatus).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+            e.Property(a => a.ToStatus).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+            e.Property(a => a.Text).HasMaxLength(QuoteLimits.ActivityText);
+            e.Property(a => a.Amount).HasPrecision(10, 2);
+            e.HasOne(a => a.QuoteRequest).WithMany(q => q.Activity).HasForeignKey(a => a.QuoteRequestId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(a => new { a.QuoteRequestId, a.Id });
+            e.HasIndex(a => a.CreatedAtUtc);
         });
 
         modelBuilder.Entity<IdempotencyKey>(e =>
@@ -132,5 +151,7 @@ public static class QuoteLimits
     public const int Email = 254;
     public const int Zip = 10;
     public const int Notes = 2000;
+    public const int CancelReason = 200;
+    public const int ActivityText = 2000;
 
 }

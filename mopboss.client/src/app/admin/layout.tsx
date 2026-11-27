@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { AdminRoot } from '@/components/admin/AdminRoot';
 
 export const metadata: Metadata = {
@@ -13,5 +14,11 @@ export const metadata: Metadata = {
 };
 
 export default function AdminLayout({ children }: LayoutProps<'/admin'>) {
-  return <AdminRoot>{children}</AdminRoot>;
+  // The admin reads the address (current page, request reference) in the browser, so it
+  // renders inside Suspense; nothing private is ever prerendered.
+  return (
+    <Suspense fallback={null}>
+      <AdminRoot>{children}</AdminRoot>
+    </Suspense>
+  );
 }

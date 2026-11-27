@@ -3,8 +3,9 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import logo from '@/assets/brand/mopboss-logo.png';
+import { api } from './api';
 import { Icon, type IconName } from './icons';
 import { RequireSignIn, useSession } from './session';
 import { Sheet, cx, s } from './ui';
@@ -12,6 +13,8 @@ import { Sheet, cx, s } from './ui';
 export type NavItem = {
   href: string;
   label: string;
+  /** Shorter label for the phone tab bar. */
+  short?: string;
   icon: IconName;
   group?: string;
   permission?: string;
@@ -21,11 +24,26 @@ export type NavItem = {
 /** Every section of the Command Center, in menu order. */
 export const NAV: NavItem[] = [
   { href: '/admin', label: 'Home', icon: 'home' },
+  {
+    href: '/admin/requests',
+    label: 'Quote requests',
+    short: 'Requests',
+    icon: 'inbox',
+    group: 'Customers',
+    permission: 'Requests.View',
+  },
+  {
+    href: '/admin/alerts',
+    label: 'Request alerts',
+    icon: 'bell',
+    group: 'Customers',
+    permission: 'Requests.View',
+  },
   { href: '/admin/account', label: 'Account & security', icon: 'shield', group: 'You' },
 ];
 
 /** The phone tab bar: the most-used sections; everything else is under More. */
-const TABS = ['/admin'];
+const TABS = ['/admin', '/admin/requests'];
 
 const isActive = (pathname: string, href: string) =>
   href === '/admin' ? pathname === '/admin' : pathname === href || pathname.startsWith(`${href}/`);
@@ -60,9 +78,10 @@ function Frame({
   const pathname = usePathname();
   const { session, signOut, can } = useSession();
   const [menu, setMenu] = useState(false);
+  const live = useBadges(can('Requests.View'));
   const items = NAV.filter((n) => !n.permission || can(n.permission)).map((n) => ({
     ...n,
-    badge: badges[n.href],
+    badge: badges[n.href] ?? live[n.href],
   }));
   const tabs = items.filter((n) => TABS.includes(n.href));
   const groups = [...new Set(items.map((n) => n.group ?? ''))];
@@ -148,7 +167,7 @@ function Frame({
               <span className={s.tabIcon}>
                 <Icon name={t.icon} size={24} />
               </span>
-              {t.label}
+              {t.short ?? t.label}
               {!!t.badge && <span className={cx(s.badge, s.tabBadge)}>{t.badge}</span>}
             </Link>
           ))}
@@ -203,4 +222,24 @@ function Frame({
       )}
     </div>
   );
+}
+
+/** New requests and alerts needing attention, for the menu badges. Refreshes on each page. */
+function useBadges(enabled: boolean): Record<string, number> {
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    api<{ newCount: number; alerts: { failed: number } }>('/dashboard')
+      .then(
+        (d) =>
+          alive && setCounts({ '/admin/requests': d.newCount, '/admin/alerts': d.alerts.failed }),
+      )
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [enabled, pathname]);
+  return counts;
 }

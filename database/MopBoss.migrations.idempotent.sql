@@ -719,3 +719,101 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127211932_QuoteManagement'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [CancelReason] nvarchar(200) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127211932_QuoteManagement'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [FollowUpDueUtc] datetimeoffset NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127211932_QuoteManagement'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [QuotedPrice] decimal(10,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127211932_QuoteManagement'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [RowVersion] rowversion NOT NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127211932_QuoteManagement'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [ScheduledForUtc] datetimeoffset NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127211932_QuoteManagement'
+)
+BEGIN
+    CREATE TABLE [QuoteActivity] (
+        [Id] bigint NOT NULL IDENTITY,
+        [QuoteRequestId] uniqueidentifier NOT NULL,
+        [Kind] varchar(20) NOT NULL,
+        [FromStatus] varchar(20) NULL,
+        [ToStatus] varchar(20) NULL,
+        [Text] nvarchar(2000) NULL,
+        [Amount] decimal(10,2) NULL,
+        [ActorUserId] uniqueidentifier NULL,
+        [CreatedAtUtc] datetimeoffset NOT NULL,
+        CONSTRAINT [PK_QuoteActivity] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_QuoteActivity_Amount] CHECK ([Amount] IS NULL OR [Amount] >= 0),
+        CONSTRAINT [FK_QuoteActivity_QuoteRequests_QuoteRequestId] FOREIGN KEY ([QuoteRequestId]) REFERENCES [QuoteRequests] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127211932_QuoteManagement'
+)
+BEGIN
+    EXEC(N'CREATE INDEX [IX_QuoteRequests_FollowUpDueUtc] ON [QuoteRequests] ([FollowUpDueUtc]) WHERE [FollowUpDueUtc] IS NOT NULL');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127211932_QuoteManagement'
+)
+BEGIN
+    CREATE INDEX [IX_QuoteActivity_CreatedAtUtc] ON [QuoteActivity] ([CreatedAtUtc]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127211932_QuoteManagement'
+)
+BEGIN
+    CREATE INDEX [IX_QuoteActivity_QuoteRequestId_Id] ON [QuoteActivity] ([QuoteRequestId], [Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261127211932_QuoteManagement'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261127211932_QuoteManagement', N'10.0.15');
+END;
+
+COMMIT;
+GO
+
