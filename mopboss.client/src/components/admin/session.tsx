@@ -1,0 +1,103 @@
+'use client';
+
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { api, onAuthLost, resetCsrf } from './api';
+import { s } from './ui';
+
+export type SessionUser = { name: string; email: string; roles: string[]; permissions: string[] };
+export type SessionState = {
+  state: 'signed-out' | 'code-required' | 'mfa-setup' | 'signed-in';
+  user: SessionUser | null;
+};
+
+type SessionApi = {
+  session: SessionState | null;
+  refresh: () => Promise<SessionState>;
+  setSession: (s: SessionState) => void;
+  signOut: () => Promise<void>;
+  can: (permission: string) => boolean;
+};
+const SessionContext = createContext<SessionApi | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [session, setSessionState] = useState<SessionState | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const setSession = useCallback((next: SessionState) => {
+    resetCsrf(); // tokens are bound to who is signed in
+    setSessionState(next);
+  }, []);
+  const refresh = useCallback(async () => {
+    const next = await api<SessionState>('/auth/session');
+    setSessionState(next);
+    return next;
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    api<SessionState>('/auth/session')
+      .then((next) => alive && setSessionState(next))
+      .catch(() => alive && setSessionState({ state: 'signed-out', user: null }));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // The server ended the session (signed out elsewhere, expired): go to sign-in.
+  useEffect(
+    () =>
+      onAuthLost(() => {
+        setSession({ state: 'signed-out', user: null });
+        router.replace(`/admin/sign-in?next=${encodeURIComponent(pathname)}&expired=1`);
+      }),
+    [router, pathname, setSession],
+  );
+
+  const signOut = useCallback(async () => {
+    await api('/auth/sign-out', { method: 'POST', body: {} }).catch(() => undefined);
+    setSession({ state: 'signed-out', user: null });
+    router.replace('/admin/sign-in?signedOut=1');
+  }, [router, setSession]);
+
+  const can = useCallback(
+    (p: string) => session?.user?.permissions.includes(p) ?? false,
+    [session],
+  );
+  return (
+    <SessionContext.Provider value={{ session, refresh, setSession, signOut, can }}>
+      {children}
+    </SessionContext.Provider>
+  );
+}
+
+export function useSession(): SessionApi {
+  const value = useContext(SessionContext);
+  if (!value) throw new Error('useSession must be used inside SessionProvider');
+  return value;
+}
+
+/**
+ * Shows its children only to a fully signed-in user; otherwise sends the visitor to the right
+ * step. This is a convenience for the interface: the API checks every request itself.
+ */
+export function RequireSignIn({ children }: { children: ReactNode }) {
+  const { session } = useSession();
+  const router = useRouter();
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!session) return;
+    if (session.state === 'mfa-setup') router.replace('/admin/two-step');
+    else if (session.state !== 'signed-in')
+      router.replace(`/admin/sign-in?next=${encodeURIComponent(pathname)}`);
+  }, [session, router, pathname]);
+  if (session?.state !== 'signed-in') {
+    return (
+      <div className={s.auth} aria-busy="true">
+        <p className={s.muted}>Loading…</p>
+      </div>
+    );
+  }
+  return <>{children}</>;
+}

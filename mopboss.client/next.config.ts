@@ -1,6 +1,6 @@
 import type { NextConfig } from 'next';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
-import { deployProblems, securityHeaders } from './src/lib/deployGuard';
+import { adminHeaders, apiRewrites, deployProblems, securityHeaders } from './src/lib/deployGuard';
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -13,8 +13,17 @@ const nextConfig: NextConfig = {
   async headers() {
     // The CSP blocks the eval that the development server's hot reload needs, so the
     // security headers apply to production builds (`next build` + `next start`) only.
-    if (process.env.NODE_ENV !== 'production') return [];
-    return [{ source: '/:path*', headers: securityHeaders(process.env) }];
+    // Command Center pages are private in every mode.
+    const admin = [
+      { source: '/admin', headers: adminHeaders },
+      { source: '/admin/:path*', headers: adminHeaders },
+    ];
+    if (process.env.NODE_ENV !== 'production') return admin;
+    return [{ source: '/:path*', headers: securityHeaders(process.env) }, ...admin];
+  },
+  async rewrites() {
+    // Same-origin /api for the Command Center (see apiRoutingProblems in deployGuard.ts).
+    return apiRewrites(process.env);
   },
 };
 

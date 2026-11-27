@@ -42,6 +42,7 @@ jobs:
           NEXT_PUBLIC_QUOTE_API_URL: https://api.example.invalid
           NEXT_PUBLIC_SITE_URL: https://www.example.invalid
           NEXT_PUBLIC_CONTENT_AUDIT: '0'
+          MOPBOSS_API_ROUTING: reverse-proxy
       - name: Build guard refuses omitted, invalid and unsafe deployments
         run: npm run check:build-guard
       - name: Vulnerability audit (runtime dependencies)

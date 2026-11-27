@@ -131,7 +131,10 @@ public static class AdminSetup
             o.HeaderName = AntiforgeryHeader;
             o.Cookie.Name = CookieName(env, "csrf");
             o.Cookie.HttpOnly = true;
-            o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            // Antiforgery refuses to issue a Secure cookie on a plain-http request. Only local
+            // development (http://localhost:3000) is plain http; every other environment is
+            // https end to end or behind a TLS proxy, and keeps Always.
+            o.Cookie.SecurePolicy = env.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
             o.Cookie.SameSite = SameSiteMode.Strict;
             o.Cookie.Path = "/";
         });

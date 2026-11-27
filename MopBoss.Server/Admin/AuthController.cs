@@ -180,6 +180,8 @@ public class AuthController(
             await audit.WriteAsync("auth.setup", false, user?.Id, summary: "Invalid or used link");
             return BadRequest(Problem400(LinkInvalid));
         }
+        // Create the authenticator key now, so showing it later never changes anything.
+        if (string.IsNullOrEmpty(await users.GetAuthenticatorKeyAsync(user))) await users.ResetAuthenticatorKeyAsync(user);
         var result = await users.AddPasswordAsync(user, body.Password); // also changes the security stamp: the link is now spent
         if (!result.Succeeded) return BadRequest(PasswordProblem(result, LinkInvalid));
         user.EmailConfirmed = true;
@@ -196,14 +198,11 @@ public class AuthController(
         var user = await users.GetUserAsync(User);
         if (user is null) return Unauthorized();
         if (user.TwoFactorEnabled && !IsMfa(User)) return Forbid();
+        // Read-only: the key is created at account setup (or by "Set up on a new phone").
         var key = await users.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrEmpty(key))
-        {
-            await users.ResetAuthenticatorKeyAsync(user);
-            await RefreshKeepingDevice(user);
-            key = await users.GetAuthenticatorKeyAsync(user);
-        }
-        return Ok(Authenticator(user, key!, user.TwoFactorEnabled));
+            return Conflict(Problem400("Setup needs to start again. Ask for a new setup link."));
+        return Ok(Authenticator(user, key, user.TwoFactorEnabled));
     }
 
     /// <summary>Confirms the authenticator app. First time: turns two-step sign-in on and returns recovery codes.</summary>
