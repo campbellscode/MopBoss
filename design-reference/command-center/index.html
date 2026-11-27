@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mop Boss Command Center (design prototype)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@1,500&family=Poppins:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="cc.css?v=5" />
+  </head>
+  <body>
+    <!-- Review controls: part of the prototype tooling, not the product. -->
+    <div class="review" role="region" aria-label="Prototype review controls">
+      <strong>Command Center</strong>
+      <span class="tag">Design prototype · sample data only</span>
+      <span class="spacer"></span>
+      <label>
+        <span class="sr-only">Jump to a screen</span>
+        <select id="jump" aria-label="Jump to a screen"></select>
+      </label>
+      <span class="seg" role="group" aria-label="Preview size">
+        <button type="button" data-device="desktop" aria-pressed="true">Desktop</button>
+        <button type="button" data-device="phone" aria-pressed="false">Phone</button>
+      </span>
+    </div>
+    <div class="stage" id="stage">
+      <div class="frame" id="frame">
+        <div class="app" id="app"></div>
+      </div>
+    </div>
+    <div class="toasts" aria-live="polite" aria-atomic="false" id="toasts"></div>
+    <script src="cc.js?v=5"></script>
+  </body>
+</html>
