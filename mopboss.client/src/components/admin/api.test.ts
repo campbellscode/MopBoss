@@ -29,6 +29,25 @@ describe('admin api client', () => {
     expect(fetchMock.mock.calls[2][1].headers['X-MB-CSRF']).toBeUndefined();
   });
 
+  it('passes on the "not set up" message from reads and from the token request', async () => {
+    const notSetUp = { code: 'admin-unavailable', detail: "The Command Center isn't set up yet." };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => json(503, notSetUp, { 'Retry-After': '30' })),
+    );
+    await expect(api('/auth/session')).rejects.toMatchObject({
+      status: 503,
+      code: 'admin-unavailable',
+      detail: notSetUp.detail,
+      retryAfterSeconds: 30,
+    });
+    await expect(api('/auth/sign-in', { method: 'POST', body: {} })).rejects.toMatchObject({
+      status: 503,
+      code: 'admin-unavailable',
+      detail: notSetUp.detail,
+    });
+  });
+
   it('refreshes an expired token once and retries', async () => {
     const fetchMock = vi
       .fn()

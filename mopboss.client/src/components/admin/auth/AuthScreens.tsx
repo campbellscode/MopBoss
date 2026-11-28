@@ -148,6 +148,9 @@ export function SignInScreen() {
     return (
       <AuthCard title="Welcome back" sub="Sign in to manage Mop Boss.">
         <form onSubmit={submitPassword} noValidate>
+          {session?.state === 'unreachable' && session.message && (
+            <Notice tone="warn">{session.message}</Notice>
+          )}
           {info && <Notice tone="info">{info}</Notice>}
           {error && <Notice tone="bad">{error}</Notice>}
           <div style={{ marginTop: info || error ? 14 : 0 }}>

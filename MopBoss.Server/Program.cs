@@ -79,6 +79,7 @@ namespace MopBoss.Server
                 options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3)));
             builder.Services.AddScoped<QuoteSubmissionService>();
             builder.Services.AddScoped<ServiceCatalog>();
+            builder.Services.AddSingleton<CommandCenterReadiness>();
             builder.Services.AddScoped<MopBoss.Server.Content.ContentReferences>();
             builder.Services.Configure<MopBoss.Server.Media.MediaOptions>(
                 builder.Configuration.GetSection(MopBoss.Server.Media.MediaOptions.Section));
@@ -196,6 +197,7 @@ namespace MopBoss.Server
             app.UseCors(SiteCorsPolicy);
             app.UseRateLimiter();
 
+            app.UseCommandCenterReadiness(); // before authentication: never touch a missing key ring
             app.UseAuthentication();
             app.UseCommandCenterProtection(); // no-store, noindex, antiforgery on /api/admin
             app.UseAuthorization();

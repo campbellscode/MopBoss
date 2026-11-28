@@ -28,7 +28,17 @@ async function csrf(refresh = false): Promise<string> {
       credentials: 'same-origin',
       cache: 'no-store',
     });
-    if (!res.ok) throw new ApiError(res.status, 'The Command Center is not reachable right now.');
+    if (!res.ok) {
+      const problem = (await res.json().catch(() => null)) as {
+        detail?: string;
+        code?: string;
+      } | null;
+      throw new ApiError(
+        res.status,
+        problem?.detail ?? 'The Command Center is not reachable right now.',
+        problem?.code,
+      );
+    }
     csrfToken = ((await res.json()) as { token: string }).token;
   }
   return csrfToken;

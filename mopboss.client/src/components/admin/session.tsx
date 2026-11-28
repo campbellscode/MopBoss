@@ -10,6 +10,8 @@ export type SessionState = {
   /** 'unreachable': the API didn't answer (offline, restarting): not the same as signed out. */
   state: 'signed-out' | 'code-required' | 'mfa-setup' | 'signed-in' | 'unreachable';
   user: SessionUser | null;
+  /** For 'unreachable': what the server said (for example, that it isn't set up yet). */
+  message?: string;
 };
 
 type SessionApi = {
@@ -45,7 +47,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       .catch((e) => {
         if (!alive) return;
         const down = !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
-        setSessionState({ state: down ? 'unreachable' : 'signed-out', user: null });
+        const message =
+          e instanceof ApiError && e.code === 'admin-unavailable' ? e.detail : undefined;
+        setSessionState({ state: down ? 'unreachable' : 'signed-out', user: null, message });
       });
     return () => {
       alive = false;
@@ -107,7 +111,8 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
     return (
       <div className={s.auth} role="alert">
         <p>
-          The Command Center can&apos;t be reached right now. Check your connection, then try again.
+          {session.message ??
+            "The Command Center can't be reached right now. Check your connection, then try again."}
         </p>
         <p>
           <button type="button" className={s.btn} onClick={retry}>
