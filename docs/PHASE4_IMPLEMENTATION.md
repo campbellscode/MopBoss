@@ -48,7 +48,7 @@ MB-Prod, and the VPS was not accessed. See [§14 Launch blockers](#14-remaining-
 
 ASP.NET Core Identity (no custom password hashing, no custom protocol):
 
-- **No registration.** Accounts exist only through `provision-owner` (§8). There is no
+- **No registration.** Accounts exist only through `provision-admin` or an invitation in People (§8). There is no
   default account or password anywhere.
 - **Password:** at least 12 characters, checked by Identity; 5 failed attempts lock the
   account for 15 minutes. The error is the same whatever went wrong ("We couldn't sign you
@@ -85,18 +85,32 @@ ASP.NET Core Identity (no custom password hashing, no custom protocol):
 Policies check **permissions**, never role names, and roles map to permissions in code
 (`Permissions` in `Admin/AdminModel.cs`), so a database edit cannot grant new powers.
 
-| Permission | Owner | Staff (defined, unused at launch) |
-| --- | --- | --- |
-| `Requests.View`, `Requests.Edit` | ✓ | ✓ |
-| `Alerts.Resolve` | ✓ | |
-| `Content.Edit`, `Content.Publish` | ✓ | |
-| `Media.Manage` | ✓ | ✓ |
-| `Settings.Manage`, `People.Manage` | ✓ | |
+| Permission | SuperAdmin (developer / system administrator) | Owner (Linda) | Staff (defined, unused) |
+| --- | --- | --- | --- |
+| `Requests.View`, `Requests.Edit` (dashboard, requests, notes, prices, follow-ups) | ✓ | ✓ | ✓ |
+| `Alerts.Resolve` (request emails that failed) | ✓ | ✓ | |
+| `Content.Edit`, `Content.Publish` (pages, business info, services, reviews, announcements, publishing, versions) | ✓ | ✓ | |
+| `Media.Manage` (photos, before & after) | ✓ | ✓ | ✓ |
+| `People.Manage` (accounts, roles, invitations, recovery, other people's sessions) | ✓ | | |
+| `Audit.View` (the whole activity log) | ✓ | | |
+| `Settings.Manage` (system configuration; reserved, no screen yet) | ✓ | | |
+
+Everyone manages their own password, authenticator, recovery codes and devices in Account
+& security, and sees their own security activity. Linda can run the whole business website
+without help; people, security and system settings belong to the SuperAdmin.
 
 Every admin endpoint requires a two-step session (`admin:mfa`) plus its permission; only the
 sign-in steps and the CSRF token endpoint are anonymous. A test enumerates every
 `/api/admin` endpoint and proves anonymous callers get 401 with the endpoint's real HTTP
 method. The interface hides what a user can't do, but the API is the boundary.
+
+**People (SuperAdmin):** list (status: Invited, Two-step not set up, Active, Paused, Disabled;
+two-step and recovery codes; devices; last seen), invite, resend invitation, change role,
+unlock, sign out everywhere, send password reset (keeps the authenticator), reset access (lost
+phone *and* codes: clears password and two-step, new activation link), disable/enable
+(Identity's permanent lockout: no sign-in, no links, every device signed out). You can't act on
+your own account there, and the last usable SuperAdmin can't be demoted, disabled or reset.
+Stale changes are refused; every action is in the activity log.
 
 ## 4. Database changes
 
@@ -203,25 +217,53 @@ and photo rows point at files.
 - **Data Protection certificate** (`DataProtection:CertificatePath`) must be backed up
   separately and securely: without it the stored key ring can't be decrypted, which signs
   everyone out and invalidates outstanding setup/reset links (no data is lost; the owner
-  signs in again after `provision-owner --reset` if needed).
+  signs in again after `provision-admin --reset` if needed).
 - **Restore test before launch** into a separate database and folder, then sign in and open
   the gallery.
 - Backups contain customer contact data: never in Git, never on personal machines.
 
-## 8. Owner provisioning
+## 8. Administrator provisioning
 
-On the server, with the runtime configuration:
+There is no sign-up and no default account. Accounts are created by an operator with server
+and database access (which already implies full control, so this is not a backdoor), or by the
+SuperAdmin in People. Every run is audited.
 
 ```
-MopBoss.Server provision-owner --email linda@example.com --name "Linda Tucker"
+MopBoss.Server provision-admin --role SuperAdmin --email <developer email> --name "<name>"
+MopBoss.Server provision-admin --role Owner --email <Linda's email> --name "Linda Tucker"
+MopBoss.Server provision-admins          # both, from Admin:Bootstrap:SuperAdmin:Email/Name and Admin:Bootstrap:Owner:Email/Name
+MopBoss.Server provision-admin --reset --email <address>    # break-glass: lost phone and recovery codes
 ```
 
-This creates the owner with no password and no two-step method and emails a single-use
-setup link (password → authenticator app → recovery codes). `--print-link` prints the link
-to the operator's console instead (first setup without email; never logged). If Linda loses
-both her phone and her recovery codes: `provision-owner --reset --email …` clears her
-password and two-step method, signs out every device and sends a new setup link. Every run
-is audited. Anyone able to run it can already change the database, so it is not a backdoor.
+- **Repeatable:** an email that already has an account is never duplicated, its role is never
+  changed (that's done, audited, in People), and its password and two-step sign-in are never
+  touched. A not-yet-activated account just gets a fresh activation link.
+- **Activation:** each person gets their own single-use link (30 minutes, token in the URL
+  fragment, never logged), chooses their own password (hashed by ASP.NET Core Identity) and must
+  enrol an authenticator and save recovery codes before anything else works.
+- **Delivery:** emailed when SMTP is configured; `--print-link` prints it to the operator's
+  console instead. Production requires SMTP, so in Production links are always emailed directly
+  to each person.
+- **Emails are configuration, not code:** nothing in the repository or migrations names a
+  person, password, secret or token. The `SuperAdmin` role itself is seeded by the
+  `SuperAdminRole` data migration.
+
+**MB-Dev:** apply the `SuperAdminRole` migration with the MB-Dev migration identity, then run
+`provision-admins` (or the two `provision-admin` commands) with the development addresses.
+
+**MB-Prod (future, not done):**
+1. Apply the migrations to MB-Prod with the MB-Prod migration identity
+   (`Invoke-MopBossMigration.ps1 -Target Production -ConfirmProduction MB-Prod`), never a
+   development credential.
+2. Create MB-Prod's own runtime login from `least-privilege.sql` (its own password, in the
+   production secret store).
+3. With SMTP configured, run on the production host:
+   `MopBoss.Server provision-admin --role SuperAdmin --email <developer>` and
+   `... --role Owner --email <Linda>`. Each receives their own email.
+4. Each person activates their account themselves on the production site, with a new password
+   and a new authenticator entry. Nothing from MB-Dev is copied: no password hashes,
+   authenticator keys, recovery codes, sessions or Data Protection keys.
+5. Sign in as the SuperAdmin, open People, and confirm both accounts are Active with two-step on.
 
 ## 9. Local development
 
@@ -249,7 +291,7 @@ dotnet user-secrets set "ConnectionStrings:MopBoss" "Server=127.0.0.1,14333;Data
 Then create your own local owner:
 
 ```powershell
-dotnet run --project MopBoss.Server -- provision-owner --email you@example.test --name "Local Owner" --print-link
+dotnet run --project MopBoss.Server -- provision-admin --role SuperAdmin --email you@example.test --name "Local Admin" --print-link
 ```
 
 Open the printed link, choose a password, add the key to an authenticator app, and keep the
@@ -315,6 +357,10 @@ operator identity only; the periods are defaults for the owner to confirm):
 - **No QR code** on the authenticator set-up screen (no QR library was approved): the key is
   shown to type in, plus an `otpauth://` link that phones open directly.
 - **Authenticator only** for two-step (no SMS, email codes or passkeys).
+- **Two-step codes can be reused within their 30-second window** (ASP.NET Core Identity's
+  default). A stolen code would also need the password and is short-lived.
+- **The command line refuses a second Owner** with a different email (typo protection); a
+  SuperAdmin can still invite another Owner in People.
 - **HEIC decoding** relies on the libheif build inside Magick.NET; the automated tests can
   check support but not decode a real iPhone file (no encoder is available to make one).
   Upload a real iPhone photo during the launch check.
@@ -376,7 +422,7 @@ privacy decisions, content, copy approval, device testing) still apply. Phase 4 
 3. **Persistent photo storage** for `Media__Root` outside the deployment, included in the
    coordinated backup (§7), with a tested restore.
 4. **Reverse proxy** routes for `/api/*` and `/media/*`.
-5. **Provision Linda's account** (§8) and walk through set-up with her; store her recovery
+5. **Provision the SuperAdmin and Linda's Owner account** on MB-Prod (§8) and walk through set-up with her; store her recovery
    codes safely.
 6. **Confirm the retention periods** (§11) and schedule `retention.sql` (dry run reviewed by a
    person before any delete).

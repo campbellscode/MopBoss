@@ -100,7 +100,7 @@ Email: without SMTP settings, development only logs, and those rows are recorded
 Linda's private admin area: quote requests and follow-ups, request alerts, and editing the
 website (pages, business info, services, photos, before & after, reviews, announcements)
 with drafts, preview, publish and version history. Sign-in needs a password and an
-authenticator app; there is no sign-up (accounts come from `provision-owner`).
+authenticator app; there is no sign-up (accounts come from `provision-admin` or an invitation in People).
 
 - How it's built, configured, backed up and tested: [`docs/PHASE4_IMPLEMENTATION.md`](docs/PHASE4_IMPLEMENTATION.md)
 - Linda's guide: [`docs/COMMAND_CENTER_GUIDE.md`](docs/COMMAND_CENTER_GUIDE.md)
