@@ -238,6 +238,13 @@ namespace MopBoss.Server.Data.Migrations
                             ConcurrencyStamp = "1f6c7a0e-staff",
                             Name = "Staff",
                             NormalizedName = "STAFF"
+                        },
+                        new
+                        {
+                            Id = new Guid("8d4f6a52-1f0e-4c4b-9a55-0b1d3c7e2a03"),
+                            ConcurrencyStamp = "1f6c7a0e-superadmin",
+                            Name = "SuperAdmin",
+                            NormalizedName = "SUPERADMIN"
                         });
                 });
 

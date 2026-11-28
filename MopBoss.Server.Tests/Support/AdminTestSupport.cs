@@ -25,11 +25,11 @@ public sealed class CapturingAccountEmailSender : IAccountEmailSender
     }
 
     /// <summary>Account emails go through a background queue; wait for one to arrive.</summary>
-    public async Task<AccountEmail> WaitForAsync(AccountEmailKind kind, int timeoutMs = 5000)
+    public async Task<AccountEmail> WaitForAsync(AccountEmailKind kind, int timeoutMs = 5000, string? to = null)
     {
         for (var waited = 0; waited < timeoutMs; waited += 25)
         {
-            var hit = Sent.LastOrDefault(e => e.Kind == kind);
+            var hit = Sent.LastOrDefault(e => e.Kind == kind && (to is null || e.To == to));
             if (hit is not null) return hit;
             await Task.Delay(25);
         }
@@ -171,12 +171,17 @@ public static class AdminFlows
     public const string Password = "correct horse battery staple";
 
     /// <summary>Server command → setup link → password → authenticator → recovery codes. Leaves <paramref name="device"/> signed in.</summary>
-    public static async Task<Owner> ProvisionOwnerAsync(AdminApiFactory factory, AdminClient device, string email = "owner@example.test")
+    public static Task<Owner> ProvisionOwnerAsync(AdminApiFactory factory, AdminClient device, string email = "owner@example.test") =>
+        ProvisionAsync(factory, device, AdminRoles.Owner, email);
+
+    /// <summary>Provisions an account with the given role and activates it (password + authenticator) on this device.</summary>
+    public static async Task<Owner> ProvisionAsync(AdminApiFactory factory, AdminClient device, string role, string email)
     {
         var output = new StringWriter();
-        var result = await OwnerProvisioning.ProvisionAsync(factory.Services, email, "Linda Tucker", reset: false, printLink: false, output);
+        var result = await AdminProvisioning.ProvisionAsync(factory.Services, role, email, role == AdminRoles.Owner ? "Linda Tucker" : "Dev Admin",
+            reset: false, printLink: false, output);
         Assert.Equal(0, result.ExitCode);
-        var mail = await factory.Emails.WaitForAsync(AccountEmailKind.AccountSetup);
+        var mail = await factory.Emails.WaitForAsync(AccountEmailKind.AccountSetup, to: email);
         var (userId, token) = ParseLink(mail.Link!);
 
         var setup = await device.PostAsync("/api/admin/auth/setup", new { userId, token, password = Password });

@@ -147,6 +147,7 @@ public static class AdminSetup
 
         services.AddScoped<AdminSessions>();
         services.AddScoped<AuditLog>();
+        services.AddScoped<AdminAccounts>();
         services.AddSingleton<AccountEmailQueue>();
         services.AddHostedService<AccountEmailWorker>();
         if (smtp.IsConfigured) services.AddScoped<IAccountEmailSender, SmtpAccountEmailSender>();

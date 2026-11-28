@@ -135,7 +135,7 @@ public class AuthController(
     public async Task<IActionResult> Forgot(EmailRequest body)
     {
         var user = await users.FindByEmailAsync(body.Email.Trim());
-        if (user is not null && user.EmailConfirmed && await users.HasPasswordAsync(user))
+        if (user is not null && user.EmailConfirmed && !AdminAccounts.IsDisabled(user) && await users.HasPasswordAsync(user))
         {
             var token = await users.GeneratePasswordResetTokenAsync(user);
             emails.Enqueue(new AccountEmail(AccountEmailKind.PasswordReset, user.Email!, user.DisplayName, Link("reset", user.Id, token)));
@@ -154,7 +154,7 @@ public class AuthController(
     public async Task<IActionResult> Reset(LinkPasswordRequest body)
     {
         var user = await users.FindByIdAsync(body.UserId.ToString());
-        if (user is null) return BadRequest(Problem400(LinkInvalid));
+        if (user is null || AdminAccounts.IsDisabled(user)) return BadRequest(Problem400(LinkInvalid));
         var result = await users.ResetPasswordAsync(user, body.Token, body.Password);
         if (!result.Succeeded)
         {
@@ -174,7 +174,7 @@ public class AuthController(
     public async Task<IActionResult> Setup(LinkPasswordRequest body)
     {
         var user = await users.FindByIdAsync(body.UserId.ToString());
-        if (user is null || await users.HasPasswordAsync(user)
+        if (user is null || await users.HasPasswordAsync(user) || AdminAccounts.IsDisabled(user)
             || !await users.VerifyUserTokenAsync(user, TokenOptions.DefaultProvider, SetupPurpose, body.Token))
         {
             await audit.WriteAsync("auth.setup", false, user?.Id, summary: "Invalid or used link");

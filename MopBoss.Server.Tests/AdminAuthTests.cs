@@ -84,7 +84,7 @@ public class AdminAuthTests(SqlServerFixture sql)
     public async Task A_password_alone_never_reaches_admin_data()
     {
         await using var factory = await FactoryAsync();
-        await OwnerProvisioning.ProvisionAsync(factory.Services, "owner@example.test", "Linda", false, false, TextWriter.Null);
+        await AdminProvisioning.ProvisionAsync(factory.Services, AdminRoles.Owner, "owner@example.test", "Linda", false, false, TextWriter.Null);
         var (userId, token) = AdminFlows.ParseLink((await factory.Emails.WaitForAsync(AccountEmailKind.AccountSetup)).Link!);
         using var device = factory.NewDevice();
         await device.PostAsync("/api/admin/auth/setup", new { userId, token, password = AdminFlows.Password });
@@ -261,17 +261,17 @@ public class AdminAuthTests(SqlServerFixture sql)
         using var device = factory.NewDevice();
         var owner = await AdminFlows.ProvisionOwnerAsync(factory, device);
 
-        var second = await OwnerProvisioning.ProvisionAsync(factory.Services, "someone@example.test", null, false, false, TextWriter.Null);
+        var second = await AdminProvisioning.ProvisionAsync(factory.Services, AdminRoles.Owner, "someone@example.test", null, false, false, TextWriter.Null);
         Assert.Equal(5, second.ExitCode);
         Assert.Equal(1, factory.Db(db => db.Users.Count()));
 
-        var reset = await OwnerProvisioning.ProvisionAsync(factory.Services, owner.Email, null, reset: true, printLink: true, TextWriter.Null);
+        var reset = await AdminProvisioning.ProvisionAsync(factory.Services, AdminRoles.Owner, owner.Email, null, reset: true, printLink: true, TextWriter.Null);
         Assert.Equal(0, reset.ExitCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await device.GetAsync("/api/admin/account")).StatusCode);
         var user = factory.Db(db => db.Users.Single());
         Assert.False(user.TwoFactorEnabled);
         Assert.Null(user.PasswordHash);
-        Assert.Contains(factory.Db(db => db.AdminAuditEvents.Select(e => e.Action).ToList()), a => a == "owner.access-reset");
+        Assert.Contains(factory.Db(db => db.AdminAuditEvents.Select(e => e.Action).ToList()), a => a == "admin.access-reset");
 
         // The old password and recovery codes no longer work; the new link does.
         using var fresh = factory.NewDevice();
@@ -335,7 +335,7 @@ public class AdminAuthTests(SqlServerFixture sql)
         Assert.Equal(HttpStatusCode.OK, (await phone.PostAsync("/api/admin/auth/mfa/recovery-codes", new { password = owner.Password })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await phone.PostAsync("/api/admin/account/password", new { currentPassword = owner.Password, newPassword = "another long password here" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await phone.GetAsync("/api/admin/account/activity")).StatusCode);
-        var reset = await OwnerProvisioning.ProvisionAsync(factory.Services, owner.Email, null, reset: true, printLink: true, TextWriter.Null);
+        var reset = await AdminProvisioning.ProvisionAsync(factory.Services, AdminRoles.Owner, owner.Email, null, reset: true, printLink: true, TextWriter.Null);
         Assert.Equal(0, reset.ExitCode);
     }
 

@@ -209,8 +209,8 @@ namespace MopBoss.Server
             app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
             app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
-            if (args.Length > 0 && args[0] == OwnerProvisioning.Command)
-                return await OwnerProvisioning.RunAsync(app.Services, args[1..], Console.Out);
+            if (args.Length > 0 && AdminProvisioning.Commands.Contains(args[0]))
+                return await AdminProvisioning.RunAsync(app.Services, args[0], args[1..], Console.Out);
 
             await app.RunAsync();
             return 0;

@@ -143,7 +143,8 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
         // Fixed roles; permissions per role are defined in code (Permissions), not in the database.
         modelBuilder.Entity<AdminRole>().HasData(
             new AdminRole(AdminRoles.Owner) { Id = AdminRoles.OwnerId, NormalizedName = "OWNER", ConcurrencyStamp = "1f6c7a0e-owner" },
-            new AdminRole(AdminRoles.Staff) { Id = AdminRoles.StaffId, NormalizedName = "STAFF", ConcurrencyStamp = "1f6c7a0e-staff" });
+            new AdminRole(AdminRoles.Staff) { Id = AdminRoles.StaffId, NormalizedName = "STAFF", ConcurrencyStamp = "1f6c7a0e-staff" },
+            new AdminRole(AdminRoles.SuperAdmin) { Id = AdminRoles.SuperAdminId, NormalizedName = "SUPERADMIN", ConcurrencyStamp = "1f6c7a0e-superadmin" });
 
         modelBuilder.Entity<AdminSession>(e =>
         {

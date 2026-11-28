@@ -60,10 +60,26 @@ public static class AdminLimits
 
 public static class AdminRoles
 {
+    /// <summary>The developer / system administrator: everything, including people and security.</summary>
+    public const string SuperAdmin = "SuperAdmin";
+    /// <summary>Linda: runs the whole business website, but not people, security or system settings.</summary>
     public const string Owner = "Owner";
+    /// <summary>Defined for later; no Staff accounts exist at launch.</summary>
     public const string Staff = "Staff";
     public static readonly Guid OwnerId = Guid.Parse("8d4f6a52-1f0e-4c4b-9a55-0b1d3c7e2a01");
     public static readonly Guid StaffId = Guid.Parse("8d4f6a52-1f0e-4c4b-9a55-0b1d3c7e2a02");
+    public static readonly Guid SuperAdminId = Guid.Parse("8d4f6a52-1f0e-4c4b-9a55-0b1d3c7e2a03");
+
+    /// <summary>Roles that can be given to an account, most powerful first.</summary>
+    public static readonly string[] Assignable = [SuperAdmin, Owner];
+
+    public static string Label(string role) => role switch
+    {
+        SuperAdmin => "System administrator",
+        Owner => "Owner",
+        Staff => "Staff",
+        _ => role,
+    };
 }
 
 /// <summary>
@@ -78,16 +94,24 @@ public static class Permissions
     public const string ContentEdit = "Content.Edit";
     public const string ContentPublish = "Content.Publish";
     public const string MediaManage = "Media.Manage";
+    /// <summary>System configuration (developer only).</summary>
     public const string SettingsManage = "Settings.Manage";
+    /// <summary>Accounts, roles, invitations, account recovery and session revocation for others.</summary>
     public const string PeopleManage = "People.Manage";
+    /// <summary>The full Command Center activity log (everyone can see their own security activity).</summary>
+    public const string AuditView = "Audit.View";
 
     public static readonly string[] All =
-        [RequestsView, RequestsEdit, AlertsResolve, ContentEdit, ContentPublish, MediaManage, SettingsManage, PeopleManage];
+        [RequestsView, RequestsEdit, AlertsResolve, ContentEdit, ContentPublish, MediaManage, SettingsManage, PeopleManage, AuditView];
+
+    /// <summary>Everything Linda needs to run the business website herself.</summary>
+    public static readonly string[] Business =
+        [RequestsView, RequestsEdit, AlertsResolve, ContentEdit, ContentPublish, MediaManage];
 
     private static readonly Dictionary<string, string[]> ByRole = new()
     {
-        [AdminRoles.Owner] = All,
-        // Defined for later; no Staff accounts exist at launch.
+        [AdminRoles.SuperAdmin] = All,
+        [AdminRoles.Owner] = Business,
         [AdminRoles.Staff] = [RequestsView, RequestsEdit, MediaManage],
     };
 
