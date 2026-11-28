@@ -35,9 +35,11 @@ public class AdminPeopleTests(SqlServerFixture sql)
         return await admin.PostAsync($"/api/admin/people/{p.GetProperty("id").GetGuid()}/{action}", body);
     }
 
-    private async Task<(AdminApiFactory Factory, AdminClient Dev, Owner DevAccount, AdminClient Linda, Owner LindaAccount)> BothAsync()
+    private async Task<(AdminApiFactory Factory, AdminClient Dev, Owner DevAccount, AdminClient Linda, Owner LindaAccount)> BothAsync(
+        bool leastPrivilege = false)
     {
-        var factory = new AdminApiFactory(await sql.NewMigratedDatabaseAsync());
+        var cs = await sql.NewMigratedDatabaseAsync();
+        var factory = new AdminApiFactory(leastPrivilege ? await sql.RuntimeLoginAsync(cs, expectedGrants: 17) : cs);
         var dev = factory.NewDevice();
         var devAccount = await AdminFlows.ProvisionAsync(factory, dev, AdminRoles.SuperAdmin, DevEmail);
         var linda = factory.NewDevice();
@@ -187,6 +189,22 @@ public class AdminPeopleTests(SqlServerFixture sql)
         Assert.Equal(HttpStatusCode.OK, (await ActAsync(dev, LindaEmail, "sign-out-everywhere")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await linda.GetAsync("/api/admin/requests")).StatusCode);
         Assert.Equal(0, (await PersonAsync(dev, LindaEmail)).GetProperty("signedInDevices").GetInt32());
+    }
+
+    [Fact]
+    public async Task Every_people_action_works_with_only_the_least_privilege_grants()
+    {
+        var (factory, dev, _, _, _) = await BothAsync(leastPrivilege: true);
+        await using var _f = factory;
+        Assert.Equal(HttpStatusCode.OK,
+            (await dev.PostAsync("/api/admin/people", new { email = "helper@example.test", name = "Helper", role = AdminRoles.Owner })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ActAsync(dev, "helper@example.test", "resend")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ActAsync(dev, LindaEmail, "role", AdminRoles.SuperAdmin)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ActAsync(dev, LindaEmail, "role", AdminRoles.Owner)).StatusCode);
+        Assert.Equal("Owner", (await PersonAsync(dev, LindaEmail)).GetProperty("role").GetString());
+        foreach (var action in new[] { "sign-out-everywhere", "disable", "enable", "unlock", "password-reset", "reset-access" })
+            Assert.Equal((action, HttpStatusCode.OK), (action, (await ActAsync(dev, LindaEmail, action)).StatusCode));
+        Assert.Equal(HttpStatusCode.OK, (await dev.GetAsync("/api/admin/audit?area=admin")).StatusCode);
     }
 
     [Fact]

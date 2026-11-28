@@ -130,7 +130,9 @@ Five migrations, all additive, tested against disposable SQL Server containers o
   the column exists.
 - `database/least-privilege.sql` grants the runtime identity only what it uses: no `DELETE`
   on any Phase 4 table (content, history and photos are superseded or archived, never
-  deleted by the app). Integration tests run the app under exactly these grants (17).
+  deleted by the app). The only Identity deletes are sign-in tokens (authenticator key,
+  recovery codes) and role assignments (People > change role). Integration tests run the
+  sign-in lifecycle and every People action under exactly these grants (17 lines).
 - **Concurrency:** requests, content drafts and photos carry `rowversion`; a stale save
   returns 409 and the interface explains it ("changed somewhere else, reload").
 

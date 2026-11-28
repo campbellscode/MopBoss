@@ -32,7 +32,7 @@ GRANT SELECT ON dbo.__EFMigrationsHistory              TO [<RUNTIME_USER>]; -- r
 -- Command Center sign-in (ASP.NET Core Identity), devices, audit trail and key ring.
 GRANT SELECT, INSERT, UPDATE ON dbo.AspNetUsers        TO [<RUNTIME_USER>]; -- INSERT: owner-provisioning command
 GRANT SELECT                 ON dbo.AspNetRoles        TO [<RUNTIME_USER>];
-GRANT SELECT, INSERT         ON dbo.AspNetUserRoles    TO [<RUNTIME_USER>];
+GRANT SELECT, INSERT, DELETE ON dbo.AspNetUserRoles    TO [<RUNTIME_USER>]; -- DELETE: People > change role
 GRANT SELECT                 ON dbo.AspNetUserClaims   TO [<RUNTIME_USER>];
 GRANT SELECT                 ON dbo.AspNetRoleClaims   TO [<RUNTIME_USER>];
 GRANT SELECT                 ON dbo.AspNetUserLogins   TO [<RUNTIME_USER>];
@@ -40,7 +40,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AspNetUserTokens TO [<RUNTIME_USER>]
 GRANT SELECT, INSERT, UPDATE ON dbo.AdminSessions      TO [<RUNTIME_USER>];
 GRANT SELECT, INSERT         ON dbo.AdminAuditEvents   TO [<RUNTIME_USER>]; -- append-only
 GRANT SELECT, INSERT         ON dbo.DataProtectionKeys TO [<RUNTIME_USER>];
--- Deliberately NOT granted: DELETE (except tokens), ALTER, CREATE TABLE, db_owner, db_ddladmin.
+-- Deliberately NOT granted: DELETE (except tokens and role assignments), ALTER, CREATE TABLE, db_owner, db_ddladmin.
 -- SqlServerTests checks these exact GRANT lines against the API's real code paths.
 
 -- 2. Migration identity -------------------------------------------------------------
