@@ -35,8 +35,8 @@ export function AuthCard({
           {children}
         </div>
         <p className={cx(s.tiny, s.muted, s.authFoot)}>
-          <Icon name="lock" size={12} /> Private area. Accounts are created by the owner only; there
-          is no sign-up.
+          <Icon name="lock" size={12} /> Private area. Accounts are created by an administrator;
+          there is no sign-up.
         </p>
         {foot}
       </main>

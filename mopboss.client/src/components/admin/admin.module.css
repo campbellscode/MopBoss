@@ -1938,3 +1938,24 @@ textarea.input {
 .help > a {
   margin: 0 18px 16px;
 }
+
+/* ------------------------------------------------------------ your role */
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+.checks li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 14px;
+}
+.checks svg {
+  color: var(--ok);
+  flex: none;
+  margin-top: 3px;
+}

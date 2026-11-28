@@ -90,6 +90,20 @@ export const NAV: NavItem[] = [
     group: 'Your website',
     permission: 'Content.Edit',
   },
+  {
+    href: '/admin/people',
+    label: 'People',
+    icon: 'key',
+    group: 'System',
+    permission: 'People.Manage',
+  },
+  {
+    href: '/admin/activity',
+    label: 'Activity log',
+    icon: 'history',
+    group: 'System',
+    permission: 'Audit.View',
+  },
   { href: '/admin/account', label: 'Account & security', icon: 'shield', group: 'You' },
   { href: '/admin/help', label: 'Help', icon: 'help', group: 'You' },
 ];

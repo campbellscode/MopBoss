@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, errorText } from '../api';
 import { AdminShell } from '../AdminShell';
@@ -27,14 +28,17 @@ type Account = {
 };
 type SecurityEvent = { at: string; what: string; succeeded: boolean };
 
-const PERMISSIONS: Array<[string, boolean, boolean]> = [
-  ['See and update quote requests', true, true],
-  ['Add private notes and log follow-ups', true, true],
-  ['Edit and publish website content', true, false],
-  ['Upload and manage photos', true, true],
-  ['Retry or resolve request alerts', true, false],
-  ['Change business info', true, false],
-  ['Manage people and security', true, false],
+/** Plain-English meaning of each permission, in the order shown. */
+const ABILITIES: Array<[string, string]> = [
+  ['Requests.View', 'See quote requests and the dashboard'],
+  ['Requests.Edit', 'Update requests, notes, prices and follow-ups'],
+  ['Alerts.Resolve', 'Retry or resolve request emails that failed'],
+  ['Content.Edit', 'Edit pages, business info, services, reviews and announcements'],
+  ['Content.Publish', 'Publish changes and bring back earlier versions'],
+  ['Media.Manage', 'Upload and manage photos'],
+  ['People.Manage', 'Invite people, change roles, disable accounts, reset access'],
+  ['Audit.View', 'See the whole activity log'],
+  ['Settings.Manage', 'Change system settings'],
 ];
 
 export function AccountPage() {
@@ -47,7 +51,7 @@ export function AccountPage() {
 
 function AccountContent() {
   const { toast, confirm } = useUi();
-  const { setSession } = useSession();
+  const { setSession, session, can } = useSession();
   const router = useRouter();
   const [account, setAccount] = useState<Account | null>(null);
   const [events, setEvents] = useState<SecurityEvent[]>([]);
@@ -234,34 +238,27 @@ function AccountContent() {
 
         <section className={cx(s.card, s.pad, s.span)} aria-labelledby="pp-h">
           <div className={s.cardHead}>
-            <h2 id="pp-h">People & permissions</h2>
-            <span className={cx(s.chip, s.quiet)}>Staff accounts: later</span>
+            <h2 id="pp-h">Your role</h2>
+            <span className={cx(s.chip, s.quiet)}>
+              {session?.user?.roles.includes('SuperAdmin') ? 'System administrator' : 'Owner'}
+            </span>
           </div>
-          <p className={s.small}>
-            Right now only you have an account. Staff accounts with limited access can be added
-            later. Nobody can sign up on their own.
+          <ul className={s.checks}>
+            {ABILITIES.filter(([perm]) => can(perm)).map(([perm, what]) => (
+              <li key={perm}>
+                <Icon name="check" size={16} /> {what}
+              </li>
+            ))}
+          </ul>
+          <p className={cx(s.small, s.muted)} style={{ marginTop: 10 }}>
+            {can('People.Manage') ? (
+              <>
+                Manage everyone&apos;s accounts in <Link href="/admin/people">People</Link>.
+              </>
+            ) : (
+              'Accounts, security settings and the system are looked after by your system administrator. Nobody can sign up on their own.'
+            )}
           </p>
-          <div style={{ overflowX: 'auto', marginTop: 12 }}>
-            <table className={s.table}>
-              <caption className={s.srOnly}>What each role can do</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Can…</th>
-                  <th scope="col">Owner (you)</th>
-                  <th scope="col">Staff (later)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {PERMISSIONS.map(([what, owner, staff]) => (
-                  <tr key={what}>
-                    <td>{what}</td>
-                    <td className={owner ? s.yes : s.no}>{owner ? '✓' : '—'}</td>
-                    <td className={staff ? s.yes : s.no}>{staff ? '✓' : '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </section>
 
         <section className={cx(s.card, s.pad, s.span)} aria-labelledby="act-h">
