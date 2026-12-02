@@ -26,7 +26,7 @@ public class AdminContentTests(SqlServerFixture sql)
 
     [Theory]
     [InlineData("home.hero.unknown", "x", "isn't one that can be edited")]
-    [InlineData("home.hero.lead.desktop", "line one\u0007bell", "characters that can't be used")]
+    [InlineData("home.hero.intro.desktop", "line one\u0007bell", "characters that can't be used")]
     [InlineData("home.hero.headingLines.0", "two\nlines", "one line")]
     [InlineData("home.hero.headingLines.0", "This headline is far too long to fit", "20 characters")]
     [InlineData("home.value.heading", "Odd *accent", "pair of *")]
@@ -83,7 +83,7 @@ public class AdminContentTests(SqlServerFixture sql)
         await using var _ = factory;
         using var anon = factory.NewDevice();
 
-        var saved = await owner.PutAsync("/api/admin/content/home/draft", new { body = Fields(("home.hero.lead.mobile", "Version one")), token = (string?)null });
+        var saved = await owner.PutAsync("/api/admin/content/home/draft", new { body = Fields(("home.hero.intro.mobile", "Version one")), token = (string?)null });
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var draft = (await Json(saved)).GetProperty("draft");
         Assert.Empty((await anon.Http.GetFromJsonAsync<JsonElement>("/api/content")).GetProperty("documents").EnumerateObject());
@@ -94,11 +94,11 @@ public class AdminContentTests(SqlServerFixture sql)
         Assert.Equal(["home"], factory.Revalidator.Calls.Single());
 
         var live = await anon.Http.GetFromJsonAsync<JsonElement>("/api/content");
-        Assert.Equal("Version one", live.GetProperty("documents").GetProperty("home").GetProperty("body").GetProperty("fields").GetProperty("home.hero.lead.mobile").GetString());
+        Assert.Equal("Version one", live.GetProperty("documents").GetProperty("home").GetProperty("body").GetProperty("fields").GetProperty("home.hero.intro.mobile").GetString());
         Assert.DoesNotContain("Linda", live.GetRawText()); // no names or admin details
 
         // Second version; the website keeps showing v1 until it is published.
-        var d2 = (await Json(await owner.PutAsync("/api/admin/content/home/draft", new { body = Fields(("home.hero.lead.mobile", "Version two")), token = (string?)null }))).GetProperty("draft");
+        var d2 = (await Json(await owner.PutAsync("/api/admin/content/home/draft", new { body = Fields(("home.hero.intro.mobile", "Version two")), token = (string?)null }))).GetProperty("draft");
         Assert.Contains("Version one", (await anon.Http.GetFromJsonAsync<JsonElement>("/api/content")).GetRawText());
         factory.Revalidator.Result = RevalidationResult.Failed;
         var p2 = await Json(await owner.PostAsync("/api/admin/content/home/publish", new { token = d2.GetProperty("token").GetString() }));
@@ -110,7 +110,7 @@ public class AdminContentTests(SqlServerFixture sql)
         var v1 = history[1].GetProperty("version").GetInt32();
 
         var restored = await Json(await owner.PostAsync($"/api/admin/content/home/history/{v1}/restore", new { token = (string?)null }));
-        Assert.Equal("Version one", restored.GetProperty("draft").GetProperty("body").GetProperty("fields").GetProperty("home.hero.lead.mobile").GetString());
+        Assert.Equal("Version one", restored.GetProperty("draft").GetProperty("body").GetProperty("fields").GetProperty("home.hero.intro.mobile").GetString());
         Assert.Contains("Version two", (await anon.Http.GetFromJsonAsync<JsonElement>("/api/content")).GetRawText()); // restore only makes a draft
 
         var discard = await owner.PostAsync("/api/admin/content/home/discard", new { token = restored.GetProperty("draft").GetProperty("token").GetString() });
@@ -169,7 +169,7 @@ public class AdminContentTests(SqlServerFixture sql)
     {
         var (factory, owner) = await SignedInAsync();
         await using var _ = factory;
-        await owner.PutAsync("/api/admin/content/home/draft", new { body = Fields(("home.hero.lead.mobile", "Secret draft")), token = (string?)null });
+        await owner.PutAsync("/api/admin/content/home/draft", new { body = Fields(("home.hero.intro.mobile", "Secret draft")), token = (string?)null });
         using var anon = factory.NewDevice();
 
         Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync("/api/content/preview")).StatusCode);
