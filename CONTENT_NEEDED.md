@@ -6,7 +6,7 @@ The website only shows facts you have confirmed. Everything below is still missi
 so the site leaves it out for now. Tick an item off by sending the answer; once it is
 added to the site it is checked automatically.
 
-**Still needed: 28**
+**Still needed: 23**
 
 Confirmed so far: business name (Mop Boss), owner (Linda Tucker, Expert Housekeeper)
 and phone number ((513) 319-4988).
@@ -27,19 +27,14 @@ Only list what is true and that you can show proof of. Leave anything blank that
 - [ ] Are you insured and/or bonded? If yes, the exact wording you want to use. _(Homepage trust section)_
 - [ ] How many years have you been in business? _(Homepage trust section)_
 - [ ] Do you offer a satisfaction policy? If yes, what exactly does it promise? _(Homepage trust section)_
-- [ ] How quickly do you usually reply to a quote request? _(Homepage "How booking works")_
-- [ ] A one-line note on how you use customer contact details (for the quote form). _(Quote form, contact step)_
+- [ ] How quickly do you usually reply to a new inquiry? _(Homepage "How it works" and the contact page)_
+- [ ] A one-line note on how you use customer contact details (for the contact form). _(Contact page, under the form)_
 
-## Pricing
+## Search results
 
-Prices are not shown anywhere until you set them.
+Prices are never shown on the site: you quote every home in person after a walkthrough.
 
-- [ ] Pricing for Residential Cleaning (or say if it is quote-only). _(Services page)_
-- [ ] Pricing for Deep Cleaning (or say if it is quote-only). _(Services page)_
-- [ ] Pricing for Move-In / Move-Out (or say if it is quote-only). _(Services page)_
-- [ ] Pricing for Recurring Housekeeping (or say if it is quote-only). _(Services page)_
-- [ ] Pricing for Specialty Cleaning (or say if it is quote-only). _(Services page)_
-- [ ] A rough price level for search results ("$", "$$" or "$$$"), once prices are set. _(Search results only)_
+- [ ] Optional: a rough price level for search results ("$", "$$" or "$$$"). _(Search results only)_
 
 ## What each service includes
 
@@ -73,8 +68,8 @@ Only real ones, each with the client’s permission to publish.
 
 These are on the site as drafts. Tell us what to keep, change or remove.
 
-- [ ] The service list: Residential Cleaning, Deep Cleaning, Move-In / Move-Out, Recurring Housekeeping, Specialty Cleaning _(Homepage, Services page, quote form)_
-- [ ] Quote form choices: property types, size ranges and how-often options _(Quote form)_
+- [ ] The service list: Residential Cleaning, Deep Cleaning, Move-In / Move-Out, Recurring Housekeeping, Specialty Cleaning _(Homepage, Services page, contact form)_
+- [ ] The contact page wording, including what happens after someone gets in touch _(Contact page)_
 - [ ] Service descriptions and "good for" examples _(Homepage, Services page)_
 - [ ] The four "Why Mop Boss?" promises _(Homepage)_
 - [ ] The four "Boss Standard" values _(About page)_

@@ -27,15 +27,15 @@ export const NAV: NavItem[] = [
   { href: '/admin', label: 'Home', icon: 'home' },
   {
     href: '/admin/requests',
-    label: 'Quote requests',
-    short: 'Requests',
+    label: 'Customer inquiries',
+    short: 'Inquiries',
     icon: 'inbox',
     group: 'Customers',
     permission: 'Requests.View',
   },
   {
     href: '/admin/alerts',
-    label: 'Request alerts',
+    label: 'Inquiry alerts',
     icon: 'bell',
     group: 'Customers',
     permission: 'Requests.View',
@@ -290,7 +290,7 @@ function Frame({
   );
 }
 
-/** New requests and alerts needing attention, for the menu badges. Refreshes on each page. */
+/** New inquiries and alerts needing attention, for the menu badges. Refreshes on each page. */
 function useBadges(enabled: boolean): Record<string, number> {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const pathname = usePathname();

@@ -59,7 +59,7 @@ export function ServicesPage() {
     <AdminShell title="Services">
       <PageHead
         title="Services"
-        sub="What you offer, in the order it appears on your website and in the quote form."
+        sub="What you offer, in the order it appears on your website and in the contact form."
       />
       <ServicesEditor />
     </AdminShell>
@@ -175,7 +175,7 @@ function ServicesEditor() {
       </ul>
       <p className={cx(s.small, s.muted)} style={{ marginTop: 12 }}>
         To stop offering a published service, edit it and switch off &quot;Offer this service&quot;.
-        It disappears from the website and the quote form, and past requests keep its name.
+        It disappears from the website and the contact form, and past inquiries keep its name.
       </p>
 
       {editing && (
@@ -261,7 +261,7 @@ function ServiceSheet({
       : !x.summary.trim()
         ? 'Write a short description.'
         : !x.quoteHint.trim()
-          ? 'Write the quote form hint.'
+          ? 'Write the short hint.'
           : good.length > 4 || good.some((g) => g.length > 30)
             ? 'Good for: up to 4 lines of 30 characters.'
             : incl.length > 12 || incl.some((g) => g.length > 100)
@@ -325,16 +325,16 @@ function ServiceSheet({
       <p className={cx(s.tiny, s.muted)} style={{ margin: '6px 0 14px' }}>
         {lastOffered
           ? 'This is the only service on offer, so it has to stay on.'
-          : 'Switched off, it disappears from your website and the quote form.'}
+          : 'Switched off, it disappears from your website and the contact form.'}
       </p>
       {text(
         'name',
         'Name',
         40,
-        isNew ? undefined : 'Past requests keep the name they were sent with.',
+        isNew ? undefined : 'Past inquiries keep the name they were sent with.',
       )}
       {text('summary', 'Short description', 140, 'Homepage menu and the top of its section.')}
-      {text('quoteHint', 'Quote form hint', 40, 'The small line under its name in the quote form.')}
+      {text('quoteHint', 'Short hint', 40, 'A few words that sum the service up.')}
       {text('tagline', 'Tagline', 60, 'Optional. The pink line on the services page.')}
       <Field
         label="Description"
@@ -375,9 +375,9 @@ function ServiceSheet({
       </Field>
       {text(
         'pricing',
-        'Pricing',
+        'Your pricing notes',
         120,
-        'Optional, for example "From $150". Leave empty to not show prices.',
+        'Private reminder for you. Never shown on the website: every home is quoted in person.',
       )}
       <div className={cx(s.grid)} style={{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <Field label="Icon">

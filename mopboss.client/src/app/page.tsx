@@ -54,7 +54,7 @@ export default async function HomePage() {
         <Founder />
         <HowItWorks />
         <Trust />
-        <CtaBand variant="home" heading={home.cta.heading} body={home.cta.body} />
+        <CtaBand variant="home" heading={home.cta.heading} body={home.cta.lead} />
       </div>
     </PageShell>
   );

@@ -90,8 +90,8 @@ export function BusinessPage() {
           intro={
             <div style={{ marginBottom: 14 }}>
               <Notice tone="info" icon="bell">
-                New quote requests are emailed to an address set on the server, so it can&apos;t be
-                changed by mistake here. To change it, ask whoever looks after your website.
+                New customer inquiries are emailed to an address set on the server, so it can&apos;t
+                be changed by mistake here. To change it, ask whoever looks after your website.
               </Notice>
             </div>
           }
@@ -371,7 +371,7 @@ function AnnouncementSheet({
         <span className={s.label}>Preview</span>
         <div className={s.annPreview}>
           <span>✦</span> {message || 'Your message'}{' '}
-          {link !== 'none' && <u>{link === 'quote' ? 'Get a quote' : 'See services'}</u>}
+          {link !== 'none' && <u>{link === 'quote' ? 'Get in Touch' : 'See services'}</u>}
         </div>
       </div>
     </Sheet>

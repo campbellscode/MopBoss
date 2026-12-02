@@ -56,10 +56,12 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
             e.ToTable("QuoteRequests", t =>
             {
                 t.HasCheckConstraint("CK_QuoteRequests_Status",
-                    "[Status] IN ('New','Contacted','Quoted','Scheduled','Completed','Cancelled')");
+                    "[Status] IN ('New','Contacted','WalkthroughScheduled','WalkthroughCompleted','Quoted','Scheduled','Completed','Cancelled')");
                 t.HasCheckConstraint("CK_QuoteRequests_Bedrooms", "[Bedrooms] BETWEEN 0 AND 9");
                 t.HasCheckConstraint("CK_QuoteRequests_Bathrooms", "[Bathrooms] BETWEEN 1 AND 9");
                 t.HasCheckConstraint("CK_QuoteRequests_ContactRoute", "[Phone] IS NOT NULL OR [Email] IS NOT NULL");
+                t.HasCheckConstraint("CK_QuoteRequests_PreferredContact",
+                    "[PreferredContact] IS NULL OR [PreferredContact] IN ('Call','Text','Email')");
             });
             e.HasKey(q => q.Id);
             e.Property(q => q.Reference).HasMaxLength(QuoteLimits.Reference).IsUnicode(false);
@@ -77,6 +79,12 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
             e.Property(q => q.Email).HasMaxLength(QuoteLimits.Email);
             e.Property(q => q.Zip).HasMaxLength(QuoteLimits.Zip);
             e.Property(q => q.Notes).HasMaxLength(QuoteLimits.Notes);
+            e.Property(q => q.PreferredContact).HasMaxLength(QuoteLimits.ContactMethod).IsUnicode(false);
+            e.Property(q => q.Location).HasMaxLength(QuoteLimits.Location);
+            e.Property(q => q.PropertyAddress).HasMaxLength(QuoteLimits.PropertyAddress);
+            e.Property(q => q.InspectionNotes).HasMaxLength(QuoteLimits.InspectionNotes);
+            e.Property(q => q.AppointmentDetails).HasMaxLength(QuoteLimits.AppointmentDetails);
+            e.HasIndex(q => q.WalkthroughAtUtc).HasFilter("[WalkthroughAtUtc] IS NOT NULL");
             e.HasIndex(q => q.CreatedAtUtc);
             e.HasIndex(q => new { q.Status, q.CreatedAtUtc });
             e.Property(q => q.QuotedPrice).HasPrecision(10, 2);
@@ -186,5 +194,9 @@ public static class QuoteLimits
     public const int Notes = 2000;
     public const int CancelReason = 200;
     public const int ActivityText = 2000;
-
+    public const int ContactMethod = 10;
+    public const int Location = 100;
+    public const int PropertyAddress = 300;
+    public const int InspectionNotes = 2000;
+    public const int AppointmentDetails = 500;
 }

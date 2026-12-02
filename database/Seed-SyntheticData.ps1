@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Fills a LOCAL development database with made-up quote requests, so the Command Center
+  Fills a LOCAL development database with made-up customer inquiries, so the Command Center
   has something to show. Never real people, never a server other than this computer.
 
 .DESCRIPTION
@@ -59,7 +59,7 @@ INSERT INTO @last VALUES (0,N'Sample'),(1,N'Example'),(2,N'Testing'),(3,N'Placeh
 DECLARE @svc TABLE (n int, k varchar(40), v nvarchar(60));
 INSERT INTO @svc VALUES (0,'residential',N'Residential Cleaning'),(1,'deep',N'Deep Cleaning'),(2,'move-in-move-out',N'Move-In / Move-Out'),(3,'recurring',N'Recurring Housekeeping'),(4,'specialty',N'Specialty Cleaning');
 DECLARE @status TABLE (n int, v varchar(20));
-INSERT INTO @status VALUES (0,'New'),(1,'New'),(2,'Contacted'),(3,'Quoted'),(4,'Scheduled'),(5,'Completed'),(6,'Cancelled');
+INSERT INTO @status VALUES (0,'New'),(1,'New'),(2,'Contacted'),(3,'WalkthroughScheduled'),(4,'WalkthroughCompleted'),(5,'Quoted'),(6,'Scheduled'),(7,'Completed'),(8,'Cancelled');
 
 DECLARE @alphabet char(31) = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 DECLARE @i int = 0;
@@ -67,29 +67,32 @@ WHILE @i < @Count
 BEGIN
     DECLARE @id uniqueidentifier = NEWID();
     DECLARE @created datetimeoffset = DATEADD(HOUR, -(@i * 19 + 2), SYSUTCDATETIME());
-    DECLARE @st varchar(20) = (SELECT v FROM @status WHERE n = @i % 7);
+    DECLARE @st varchar(20) = (SELECT v FROM @status WHERE n = @i % 9);
     DECLARE @ref varchar(12) = 'MB-' + (
         SELECT STRING_AGG(SUBSTRING(@alphabet, 1 + ABS(CHECKSUM(NEWID())) % 31, 1), '')
         FROM (VALUES (1),(2),(3),(4),(5),(6)) d(x));
     DECLARE @name nvarchar(60) = (SELECT v FROM @first WHERE n = @i % 8) + N' ' + (SELECT v FROM @last WHERE n = @i % 5);
 
     INSERT INTO dbo.QuoteRequests
-        (Id, Reference, CreatedAtUtc, UpdatedAtUtc, PayloadHash, Status, ServiceKey, Service, Property, Bedrooms, Bathrooms,
-         SquareFeet, Frequency, Name, Phone, Email, Zip, Notes, QuotedPrice, ScheduledForUtc, FollowUpDueUtc, CancelReason)
+        (Id, Reference, CreatedAtUtc, UpdatedAtUtc, PayloadHash, Status, ServiceKey, Service, Name, Phone, Email,
+         PreferredContact, Location, Notes, QuotedPrice, WalkthroughAtUtc, PropertyAddress, InspectionNotes,
+         ScheduledForUtc, AppointmentDetails, FollowUpDueUtc, CancelReason)
     SELECT @id, @ref, @created, @created, CONVERT(char(64), HASHBYTES('SHA2_256', CONVERT(varchar(36), @id)), 2), @st,
         s.k, s.v,
-        CASE @i % 3 WHEN 0 THEN N'House' WHEN 1 THEN N'Apartment or condo' ELSE N'Townhome' END,
-        1 + @i % 4, 1 + @i % 3,
-        CASE @i % 4 WHEN 0 THEN N'1,000 to 2,000' WHEN 1 THEN N'2,000 to 3,000' WHEN 2 THEN N'Under 1,000 sq ft' ELSE N'Not sure' END,
-        CASE @i % 4 WHEN 0 THEN N'One-time' WHEN 1 THEN N'Every two weeks' WHEN 2 THEN N'Weekly' ELSE N'Monthly' END,
         @name,
         N'(513) 555-01' + RIGHT('0' + CAST(@i % 100 AS varchar(2)), 2),
         LOWER(REPLACE(@name, N' ', N'.')) + N'@example.test',
-        N'4520' + CAST(@i % 10 AS nvarchar(1)),
-        CASE WHEN @i % 2 = 0 THEN N'Synthetic test request. Two cats; please use the side door.' END,
+        CASE @i % 3 WHEN 0 THEN 'Call' WHEN 1 THEN 'Text' ELSE 'Email' END,
+        CASE @i % 3 WHEN 0 THEN N'Mason' WHEN 1 THEN N'4520' + CAST(@i % 10 AS nvarchar(1)) ELSE N'West Chester' END,
+        CASE WHEN @i % 2 = 0 THEN N'Synthetic test inquiry. Three-bedroom house, two cats.' ELSE N'Synthetic test inquiry. Looking for help before a move.' END,
         CASE WHEN @st IN ('Quoted','Scheduled','Completed') THEN 120 + (@i % 5) * 35 END,
+        CASE WHEN @st IN ('WalkthroughScheduled') THEN DATEADD(DAY, 1 + @i % 4, SYSUTCDATETIME())
+             WHEN @st IN ('WalkthroughCompleted','Quoted','Scheduled','Completed') THEN DATEADD(DAY, -2, @created) END,
+        CASE WHEN @st NOT IN ('New','Contacted','Cancelled') THEN N'1' + CAST(@i % 10 AS nvarchar(1)) + N'0 Example Lane, Mason, OH 45040' END,
+        CASE WHEN @st IN ('WalkthroughCompleted','Quoted','Scheduled','Completed') THEN N'Synthetic: three bedrooms, two baths, pet hair in the living room.' END,
         CASE WHEN @st = 'Scheduled' THEN DATEADD(DAY, 3 + @i % 5, SYSUTCDATETIME()) END,
-        CASE WHEN @st IN ('Contacted','Quoted') THEN DATEADD(DAY, (@i % 3) - 1, SYSUTCDATETIME()) END,
+        CASE WHEN @st = 'Scheduled' THEN N'Synthetic: key under the mat, two cleaners.' END,
+        CASE WHEN @st IN ('Contacted','WalkthroughCompleted','Quoted') THEN DATEADD(DAY, (@i % 3) - 1, SYSUTCDATETIME()) END,
         CASE WHEN @st = 'Cancelled' THEN N'Synthetic: customer found another date' END
     FROM @svc s WHERE s.n = @i % 5;
 

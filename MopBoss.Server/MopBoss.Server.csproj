@@ -23,7 +23,7 @@
 
   <ItemGroup>
     <!-- Allowed quote-form choices, shared with the website (single source of truth). -->
-    <EmbeddedResource Include="..\mopboss.client\src\content\quote-options.json" LogicalName="quote-options.json" Link="Quotes\quote-options.json" />
+    <EmbeddedResource Include="..\mopboss.client\src\content\contact-options.json" LogicalName="contact-options.json" Link="Quotes\contact-options.json" />
     <!-- What the Command Center may edit; the website and editor read the same file. -->
     <EmbeddedResource Include="..\mopboss.client\src\content\editable.json" LogicalName="editable.json" Link="Content\editable.json" />
   </ItemGroup>

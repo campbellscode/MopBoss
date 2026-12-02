@@ -189,12 +189,12 @@ export async function Hero() {
             </span>
           </h1>
           <p className={styles.lead}>
-            <span className={styles.desktopOnly}>{hero.lead.desktop}</span>
-            <span className={styles.mobileOnly}>{hero.lead.mobile}</span>
+            <span className={styles.desktopOnly}>{hero.intro.desktop}</span>
+            <span className={styles.mobileOnly}>{hero.intro.mobile}</span>
           </p>
           <div className={styles.ctas}>
             <Magnetic sparkles="hero">
-              <BossLink href={nav.quote.href} className={styles.primaryCta}>
+              <BossLink href={nav.contact.href} className={styles.primaryCta}>
                 {bossTreatment} <ArrowRight />
               </BossLink>
             </Magnetic>

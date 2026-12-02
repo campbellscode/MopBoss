@@ -45,8 +45,8 @@ export async function SiteHeader({ page }: { page: PageKey }) {
             {isHome ? <PhoneIcon /> : null}
             {business.phone.display}
           </a>
-          <BossLink href={nav.quote.href} size="sm" className={styles.quoteCta}>
-            {nav.quote.label}
+          <BossLink href={nav.contact.href} size="sm" className={styles.quoteCta}>
+            {nav.contact.label}
           </BossLink>
         </div>
       </div>

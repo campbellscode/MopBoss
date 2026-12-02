@@ -72,8 +72,8 @@ public class ServiceCatalogTests : IDisposable
 
     private Task<HttpResponseMessage> Post(object payload, Guid? key = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/quote") { Content = JsonContent.Create(payload) };
-        request.Headers.Add(QuotesController.IdempotencyHeader, (key ?? Guid.NewGuid()).ToString());
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/inquiries") { Content = JsonContent.Create(payload) };
+        request.Headers.Add(InquiriesController.IdempotencyHeader, (key ?? Guid.NewGuid()).ToString());
         return _client.SendAsync(request);
     }
 
@@ -85,18 +85,10 @@ public class ServiceCatalogTests : IDisposable
         Assert.Equal(("deep", "Deep Cleaning"), (stored.ServiceKey, stored.Service));
     }
 
-    [Fact]
-    public async Task A_form_loaded_before_ids_existed_is_matched_by_name()
-    {
-        Assert.Equal(HttpStatusCode.Accepted, (await Post(Payloads.Valid(service: "deep cleaning", serviceKey: null))).StatusCode);
-        var stored = _factory.Query(db => db.QuoteRequests.Single());
-        Assert.Equal(("deep", "Deep Cleaning"), (stored.ServiceKey, stored.Service));
-    }
-
     [Theory]
     [InlineData("not-a-service", "Deep Cleaning")]
-    [InlineData(null, "Window Washing")]
-    public async Task Rejects_services_the_website_never_listed(string? key, string name)
+    [InlineData("", "Deep Cleaning")] // the contact form always sends the id
+    public async Task Rejects_services_the_website_never_listed(string key, string name)
     {
         var response = await Post(Payloads.Valid(service: name, serviceKey: key));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -120,7 +112,7 @@ public class ServiceCatalogTests : IDisposable
     }
 
     [Fact]
-    public async Task A_service_switched_off_mid_quote_gets_the_current_list_and_stores_nothing()
+    public async Task A_service_switched_off_while_filling_in_the_form_gets_the_current_list_and_stores_nothing()
     {
         Publish(Defaults(s => Item(s.Key, s.Name, offered: s.Key != "deep")));
         var response = await Post(Payloads.Valid());
@@ -150,9 +142,18 @@ public class ServiceCatalogTests : IDisposable
         var retry = await Post(Payloads.Valid(), key);
 
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
-        Assert.Equal((await first.Content.ReadFromJsonAsync<QuotesController.QuoteAccepted>())!.Reference,
-            (await retry.Content.ReadFromJsonAsync<QuotesController.QuoteAccepted>())!.Reference);
+        Assert.Equal((await first.Content.ReadFromJsonAsync<InquiriesController.InquiryAccepted>())!.Reference,
+            (await retry.Content.ReadFromJsonAsync<InquiriesController.InquiryAccepted>())!.Reference);
         Assert.Equal(1, _factory.Query(db => db.QuoteRequests.Count()));
+    }
+
+    [Fact]
+    public async Task Other_or_not_sure_is_accepted_whatever_is_published()
+    {
+        Publish(new JsonObject { ["items"] = new JsonArray(Item("residential", "Residential Cleaning")) });
+        var response = await Post(Payloads.Valid(serviceKey: Quotes.InquiryDto.NotSureKey, service: null));
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal(Quotes.InquiryDto.NotSureName, _factory.Query(db => db.QuoteRequests.Single()).Service);
     }
 
     // ------------------------------------------------------------------ schema
@@ -172,6 +173,7 @@ public class ServiceCatalogTests : IDisposable
         Assert.Contains("same id", Validate(With(Item("deep", "A"), Item("deep", "B"))).Error);
         Assert.Contains("called", Validate(With(Item("a1", "Deep"), Item("b1", "deep"))).Error);
         Assert.False(Validate(With(Item("Not A Key!", "Deep"))).Ok);
+        Assert.False(Validate(With(Item(Quotes.InquiryDto.NotSureKey, "Other"))).Ok); // reserved for "Other / Not sure"
         Assert.False(Validate(new JsonObject { ["items"] = new JsonArray() }).Ok);
     }
 

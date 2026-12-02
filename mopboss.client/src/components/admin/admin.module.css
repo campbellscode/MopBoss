@@ -523,6 +523,14 @@
   background: var(--info-bg);
   color: var(--info);
 }
+.stWalkthroughScheduled {
+  background: #e6f6f4;
+  color: #0b6b5f;
+}
+.stWalkthroughCompleted {
+  background: #e3f1ff;
+  color: #1d4f91;
+}
 .stQuoted {
   background: var(--warn-bg);
   color: var(--warn);
@@ -1401,9 +1409,34 @@ textarea.input {
 }
 .steps {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
   margin: 4px 0 6px;
+}
+.steps button span {
+  line-height: 1.2;
+  text-align: center;
+}
+/* Seven steps do not fit side by side on a phone: list them top to bottom instead. */
+@media (max-width: 600px) {
+  .steps {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .steps button {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 6px 8px;
+    font-size: 13.5px;
+  }
+  .steps button::after {
+    top: calc(50% + 15px);
+    left: 20px;
+    right: auto;
+    width: 2px;
+    height: calc(100% - 26px);
+  }
 }
 .steps button {
   position: relative;

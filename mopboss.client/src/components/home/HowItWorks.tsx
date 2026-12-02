@@ -8,7 +8,7 @@ import { site } from '@/content/site';
 /** "Three steps. Zero fuss." Staggered sticker cards, or a timeline at phone widths. */
 export async function HowItWorks() {
   const { business, home } = await site();
-  const { how } = home;
+  const how = home.process;
   return (
     <section id="how" className={styles.section} aria-labelledby="how-title">
       <div className={`container ${styles.stack}`}>

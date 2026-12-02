@@ -10,7 +10,7 @@ using MopBoss.Server.Tests.Support;
 
 namespace MopBoss.Server.Tests;
 
-/// <summary>Quote management through the real API on SQL Server: search, history, concurrency, alerts, permissions.</summary>
+/// <summary>Customer inquiry management through the real API on SQL Server: search, history, concurrency, alerts, permissions.</summary>
 [Collection(SqlServerCollection.Name)]
 public class AdminRequestsTests(SqlServerFixture sql)
 {
@@ -95,7 +95,7 @@ public class AdminRequestsTests(SqlServerFixture sql)
 
         var seenByPhone = await Json(await phone.GetAsync("/api/admin/requests/MB-DDDD04"));
         var seenByLaptop = await Json(await laptop.GetAsync("/api/admin/requests/MB-DDDD04"));
-        Assert.Equal("Request received from the website", seenByPhone.GetProperty("activity")[seenByPhone.GetProperty("activity").GetArrayLength() - 1].GetProperty("what").GetString());
+        Assert.Equal("Inquiry received from the website", seenByPhone.GetProperty("activity")[seenByPhone.GetProperty("activity").GetArrayLength() - 1].GetProperty("what").GetString());
 
         var quoted = await phone.PostAsync("/api/admin/requests/MB-DDDD04/status",
             new { status = "Quoted", version = seenByPhone.GetProperty("version").GetString(), price = 240m });
@@ -104,7 +104,7 @@ public class AdminRequestsTests(SqlServerFixture sql)
         Assert.Equal("Quoted", after.GetProperty("status").GetString());
         Assert.Equal(240m, after.GetProperty("quotedPrice").GetDecimal());
         var top = after.GetProperty("activity")[0];
-        Assert.Equal("Status changed from New to Quoted · Quoted $240.00", top.GetProperty("what").GetString());
+        Assert.Equal("Moved from New inquiry to Quote provided · Quoted $240.00", top.GetProperty("what").GetString());
         Assert.Equal("Linda Tucker", top.GetProperty("who").GetString());
 
         // The laptop still shows the old copy: its change is refused, not applied over the phone's.
@@ -141,8 +141,8 @@ public class AdminRequestsTests(SqlServerFixture sql)
         });
         Assert.Equal(HttpStatusCode.OK, follow.StatusCode);
         var followed = await Json(follow);
-        Assert.Equal("Contacted", followed.GetProperty("status").GetString()); // first contact moves a new request on
-        Assert.StartsWith("Called · Left a voicemail · Follow up", followed.GetProperty("activity")[0].GetProperty("what").GetString());
+        Assert.Equal("Contacted", followed.GetProperty("status").GetString()); // first contact moves a new inquiry on
+        Assert.StartsWith("Contact: Called · Left a voicemail · Follow up", followed.GetProperty("activity")[0].GetProperty("what").GetString());
 
         var notYet = await Json(await owner.GetAsync($"/api/admin/dashboard?dueBefore={Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"))}"));
         Assert.Equal(0, notYet.GetProperty("followUpsDue").GetArrayLength());
@@ -153,6 +153,115 @@ public class AdminRequestsTests(SqlServerFixture sql)
         var bad = await owner.PostAsync("/api/admin/requests/MB-EEEE05/follow-ups",
             new { method = "Carrier pigeon", outcome = "No answer", version = followed.GetProperty("version").GetString() });
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+    }
+
+    [Fact]
+    public async Task Walkthroughs_job_details_and_the_quote_are_recorded_after_contact_and_shown_on_the_dashboard()
+    {
+        var (factory, owner) = await SignedInAsync(await sql.NewMigratedDatabaseAsync());
+        await using var _ = factory;
+        Seed(factory, "MB-WALK01", "Nora Vance", "(513) 555-0150", null, QuoteStatus.Contacted);
+        static string Version(JsonElement d) => d.GetProperty("version").GetString()!;
+        static string When(DateTimeOffset at) => at.ToString("ddd, MMM d 'at' h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+        var d = await Json(await owner.GetAsync("/api/admin/requests/MB-WALK01"));
+        Assert.Equal("Call", d.GetProperty("preferredContact").GetString());
+        Assert.Equal("Cincinnati 45202", d.GetProperty("location").GetString());
+        Assert.Equal("Three bedrooms and two cats.", d.GetProperty("message").GetString());
+        Assert.Equal(JsonValueKind.Null, d.GetProperty("earlierForm").ValueKind);
+
+        // Linda arranges the walkthrough on the phone: 10:00 in Cincinnati (UTC-5), three days out.
+        var walk = new DateTimeOffset(DateTime.SpecifyKind(DateTime.UtcNow.Date.AddDays(3).AddHours(10), DateTimeKind.Unspecified), TimeSpan.FromHours(-5));
+        var scheduled = await owner.PostAsync("/api/admin/requests/MB-WALK01/status",
+            new { status = "WalkthroughScheduled", version = Version(d), walkthroughAt = walk });
+        Assert.Equal(HttpStatusCode.OK, scheduled.StatusCode);
+        d = await Json(scheduled);
+        Assert.Equal("WalkthroughScheduled", d.GetProperty("status").GetString());
+        Assert.Equal(walk, d.GetProperty("walkthroughAt").GetDateTimeOffset());
+        Assert.Equal($"Moved from Contacted to Walkthrough scheduled · Walkthrough {When(walk)}",
+            d.GetProperty("activity")[0].GetProperty("what").GetString());
+
+        // The address only arrives once she has spoken with them.
+        var details = await owner.PostAsync("/api/admin/requests/MB-WALK01/details", new
+        {
+            version = Version(d),
+            propertyAddress = "  12 Example Lane, Mason, OH 45040 ",
+            walkthroughAt = walk,
+            inspectionNotes = "Three bedrooms.\nHeavy pet hair in the den.",
+            scheduledFor = (DateTimeOffset?)null,
+            appointmentDetails = "",
+        });
+        Assert.Equal(HttpStatusCode.OK, details.StatusCode);
+        d = await Json(details);
+        Assert.Equal("12 Example Lane, Mason, OH 45040", d.GetProperty("propertyAddress").GetString());
+        Assert.Equal("Three bedrooms.\nHeavy pet hair in the den.", d.GetProperty("inspectionNotes").GetString());
+        Assert.Equal("Property address recorded · Inspection notes updated", d.GetProperty("activity")[0].GetProperty("what").GetString());
+
+        // Saving the same details again records nothing new.
+        var same = await Json(await owner.PostAsync("/api/admin/requests/MB-WALK01/details", new
+        {
+            version = Version(d),
+            propertyAddress = "12 Example Lane, Mason, OH 45040",
+            walkthroughAt = walk,
+            inspectionNotes = "Three bedrooms.\nHeavy pet hair in the den.",
+        }));
+        Assert.Equal(d.GetProperty("activity").GetArrayLength(), same.GetProperty("activity").GetArrayLength());
+
+        var dash = await Json(await owner.GetAsync("/api/admin/dashboard"));
+        var visit = Assert.Single(dash.GetProperty("upcoming").EnumerateArray());
+        Assert.Equal(("MB-WALK01", "walkthrough", "12 Example Lane, Mason, OH 45040"),
+            (visit.GetProperty("reference").GetString(), visit.GetProperty("kind").GetString(), visit.GetProperty("address").GetString()));
+        Assert.Equal(1, dash.GetProperty("open").GetProperty("WalkthroughScheduled").GetInt32());
+
+        // After the walkthrough, the quote is recorded by hand, then the cleaning is booked.
+        d = await Json(await owner.PostAsync("/api/admin/requests/MB-WALK01/status", new { status = "WalkthroughCompleted", version = Version(d) }));
+        Assert.Equal("WalkthroughCompleted", d.GetProperty("status").GetString());
+        d = await Json(await owner.PostAsync("/api/admin/requests/MB-WALK01/status", new { status = "Quoted", version = Version(d), price = 185.5m }));
+        Assert.Equal(185.5m, d.GetProperty("quotedPrice").GetDecimal());
+        var cleaning = walk.AddDays(4);
+        d = await Json(await owner.PostAsync("/api/admin/requests/MB-WALK01/status", new { status = "Scheduled", version = Version(d), scheduledFor = cleaning }));
+        Assert.Equal($"Moved from Quote provided to Cleaning scheduled · Cleaning {When(cleaning)}",
+            d.GetProperty("activity")[0].GetProperty("what").GetString());
+        var upcoming = (await Json(await owner.GetAsync("/api/admin/dashboard"))).GetProperty("upcoming");
+        Assert.Equal("cleaning", Assert.Single(upcoming.EnumerateArray()).GetProperty("kind").GetString());
+
+        // Every step is in the history and the customer's own message is untouched.
+        Assert.Equal("Three bedrooms and two cats.", d.GetProperty("message").GetString());
+        Assert.Equal(5, factory.Db(db => db.QuoteActivity.Count()));
+    }
+
+    [Theory]
+    [InlineData("Bogus")]
+    [InlineData("2")]
+    [InlineData("")]
+    public async Task Unknown_statuses_are_refused(string status)
+    {
+        var (factory, owner) = await SignedInAsync(await sql.NewMigratedDatabaseAsync());
+        await using var _ = factory;
+        Seed(factory, "MB-STAT01", "Iris Hale", "(513) 555-0160", null);
+        var d = await Json(await owner.GetAsync("/api/admin/requests/MB-STAT01"));
+        var res = await owner.PostAsync("/api/admin/requests/MB-STAT01/status", new { status, version = d.GetProperty("version").GetString() });
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Equal(QuoteStatus.New, factory.Db(db => db.QuoteRequests.Single().Status));
+    }
+
+    [Fact]
+    public async Task Inquiries_from_the_earlier_quote_form_keep_their_original_details()
+    {
+        var (factory, owner) = await SignedInAsync(await sql.NewMigratedDatabaseAsync());
+        await using var _ = factory;
+        factory.Db(db => { db.QuoteRequests.Add(Payloads.LegacyQuote("MB-OLD001")); return db.SaveChanges(); });
+
+        var d = await Json(await owner.GetAsync("/api/admin/requests/MB-OLD001"));
+        var form = d.GetProperty("earlierForm");
+        Assert.Equal("House", form.GetProperty("property").GetString());
+        Assert.Equal(2, form.GetProperty("bedrooms").GetInt32());
+        Assert.Equal("Weekly", form.GetProperty("frequency").GetString());
+        Assert.Equal("45202", form.GetProperty("zip").GetString());
+        Assert.Equal(JsonValueKind.Null, d.GetProperty("preferredContact").ValueKind);
+        Assert.Equal("Quote request received through the earlier website form",
+            d.GetProperty("activity")[d.GetProperty("activity").GetArrayLength() - 1].GetProperty("what").GetString());
+        var listed = (await Json(await owner.GetAsync("/api/admin/requests?q=MB-OLD001"))).GetProperty("items")[0];
+        Assert.Equal("Lee Legacy", listed.GetProperty("name").GetString());
     }
 
     [Fact]
@@ -168,7 +277,7 @@ public class AdminRequestsTests(SqlServerFixture sql)
         var dash = await Json(await owner.GetAsync("/api/admin/dashboard"));
         Assert.Equal(1, dash.GetProperty("completedLast30Days").GetInt32());
         Assert.Equal(2, dash.GetProperty("completedTotal").GetInt32());
-        Assert.Contains(dash.GetProperty("recent").EnumerateArray(), e => e.GetProperty("what").GetString() == "Helen Brooks moved to Completed");
+        Assert.Contains(dash.GetProperty("recent").EnumerateArray(), e => e.GetProperty("what").GetString() == "Helen Brooks moved to completed");
     }
 
     [Fact]
@@ -259,6 +368,18 @@ public class AdminRequestsTests(SqlServerFixture sql)
         var s = await owner.PostAsync("/api/admin/requests/MB-MMMM12/status", new { status = "Contacted", version = d.GetProperty("version").GetString() });
         Assert.Equal(HttpStatusCode.OK, s.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync("/api/admin/requests/MB-MMMM12/notes", new { text = "ok" })).StatusCode);
+        var withNote = await Json(await owner.GetAsync("/api/admin/requests/MB-MMMM12"));
+        var details = await owner.PostAsync("/api/admin/requests/MB-MMMM12/details", new
+        {
+            version = withNote.GetProperty("version").GetString(),
+            propertyAddress = "1 Example Way",
+            walkthroughAt = DateTimeOffset.UtcNow.AddDays(2),
+            inspectionNotes = "Two floors",
+        });
+        Assert.Equal(HttpStatusCode.OK, details.StatusCode);
+        var walked = await owner.PostAsync("/api/admin/requests/MB-MMMM12/status",
+            new { status = "WalkthroughCompleted", version = (await Json(details)).GetProperty("version").GetString() });
+        Assert.Equal(HttpStatusCode.OK, walked.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync("/api/admin/requests/MB-MMMM12/alert/retry")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/api/admin/dashboard")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/api/admin/requests?q=555")).StatusCode);

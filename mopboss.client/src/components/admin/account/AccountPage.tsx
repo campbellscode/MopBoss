@@ -30,8 +30,8 @@ type SecurityEvent = { at: string; what: string; succeeded: boolean };
 
 /** Plain-English meaning of each permission, in the order shown. */
 const ABILITIES: Array<[string, string]> = [
-  ['Requests.View', 'See quote requests and the dashboard'],
-  ['Requests.Edit', 'Update requests, notes, prices and follow-ups'],
+  ['Requests.View', 'See customer inquiries and the dashboard'],
+  ['Requests.Edit', 'Update inquiries, notes, walkthroughs, quotes and the contact log'],
   ['Alerts.Resolve', 'Retry or resolve request emails that failed'],
   ['Content.Edit', 'Edit pages, business info, services, reviews and announcements'],
   ['Content.Publish', 'Publish changes and bring back earlier versions'],

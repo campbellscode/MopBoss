@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 /** Pages an editor may preview (an allow-list, so the preview link can't redirect elsewhere). */
-export const PREVIEW_PAGES = ['/', '/services', '/about', '/gallery', '/quote'] as const;
+export const PREVIEW_PAGES = ['/', '/services', '/about', '/gallery', '/contact'] as const;
 
 /** Verifies a request signed by MopBoss.Server with the shared secret within the last five minutes. */
 export function verifySignature(

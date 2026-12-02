@@ -7,9 +7,11 @@ namespace MopBoss.Server.Admin.Requests;
 
 public record FollowUpDue(string Reference, string Name, DateTimeOffset DueAt, string? LastFollowUp);
 public record RecentEvent(string Reference, string What, DateTimeOffset At);
+/// <summary>A walkthrough or cleaning on the calendar. Kind is "walkthrough" or "cleaning".</summary>
+public record UpcomingVisit(string Reference, string Name, string Kind, DateTimeOffset At, string? Address);
 public record Dashboard(
     Dictionary<string, int> Open, int CompletedLast30Days, int CompletedTotal,
-    int NewCount, DateTimeOffset? OldestNewAt, FollowUpDue[] FollowUpsDue,
+    int NewCount, DateTimeOffset? OldestNewAt, FollowUpDue[] FollowUpsDue, UpcomingVisit[] Upcoming,
     Dictionary<string, int> Alerts, string[] AlertsNeedingAttention, RecentEvent[] Recent);
 
 public record AlertListItem(string Reference, string Name, DateTimeOffset ReceivedAt, string State, string? Reason, int Attempts,
@@ -56,39 +58,48 @@ public class DashboardController(MopBossDbContext db, TimeProvider clock) : Cont
                 Last = r.Activity.Where(a => a.Kind == QuoteActivityKind.FollowUp).OrderByDescending(a => a.Id).Select(a => a.Text).FirstOrDefault(),
             }).ToListAsync();
 
+        // Walkthroughs and cleanings from the start of today (a day back) for the next two weeks.
+        var from = now.AddDays(-1);
+        var until = now.AddDays(14);
+        var walkthroughs = await db.QuoteRequests.AsNoTracking()
+            .Where(r => r.Status == QuoteStatus.WalkthroughScheduled && r.WalkthroughAtUtc >= from && r.WalkthroughAtUtc <= until)
+            .Select(r => new UpcomingVisit(r.Reference, r.Name, "walkthrough", r.WalkthroughAtUtc!.Value, r.PropertyAddress))
+            .ToListAsync();
+        var cleanings = await db.QuoteRequests.AsNoTracking()
+            .Where(r => r.Status == QuoteStatus.Scheduled && r.ScheduledForUtc >= from && r.ScheduledForUtc <= until)
+            .Select(r => new UpcomingVisit(r.Reference, r.Name, "cleaning", r.ScheduledForUtc!.Value, r.PropertyAddress))
+            .ToListAsync();
+        var upcoming = walkthroughs.Concat(cleanings).OrderBy(v => v.At).Take(10).ToArray();
+
         var alerts = await db.NotificationOutbox.AsNoTracking().GroupBy(n => n.Status)
             .Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
         var attention = await db.NotificationOutbox.AsNoTracking().Where(n => n.Status == NotificationStatus.Failed)
             .OrderBy(n => n.CreatedAtUtc).Take(20).Select(n => n.QuoteRequest!.Reference).ToListAsync();
 
         var received = await db.QuoteRequests.AsNoTracking().OrderByDescending(r => r.CreatedAtUtc).Take(8)
-            .Select(r => new RecentEvent(r.Reference, r.Name + " asked for " + r.Service, r.CreatedAtUtc)).ToListAsync();
+            .Select(r => new RecentEvent(r.Reference, r.Name + " got in touch about " + r.Service, r.CreatedAtUtc)).ToListAsync();
         var changes = await db.QuoteActivity.AsNoTracking().OrderByDescending(a => a.Id).Take(8)
             .Select(a => new { a.QuoteRequest!.Reference, a.QuoteRequest.Name, a.Kind, a.ToStatus, a.Amount, a.CreatedAtUtc }).ToListAsync();
         var recent = received
             .Concat(changes.Select(c => new RecentEvent(c.Reference, c.Kind switch
             {
-                QuoteActivityKind.StatusChanged => $"{c.Name} moved to {c.ToStatus}",
+                QuoteActivityKind.StatusChanged => $"{c.Name} moved to {RequestsController.StatusLabel(c.ToStatus).ToLowerInvariant()}",
                 QuoteActivityKind.Note => $"Note added for {c.Name}",
-                QuoteActivityKind.FollowUp => $"Followed up with {c.Name}",
-                QuoteActivityKind.PriceRecorded => $"Price recorded for {c.Name}" + (c.Amount is { } a ? $": {RequestsController.Money(a)}" : ""),
-                QuoteActivityKind.AlertRetried => $"Asked to email {c.Name}'s request again",
+                QuoteActivityKind.FollowUp => $"Contact logged with {c.Name}",
+                QuoteActivityKind.PriceRecorded => $"Quote recorded for {c.Name}" + (c.Amount is { } a ? $": {RequestsController.Money(a)}" : ""),
+                QuoteActivityKind.DetailsUpdated => $"Job details updated for {c.Name}",
+                QuoteActivityKind.AlertRetried => $"Asked to email {c.Name}'s inquiry again",
                 QuoteActivityKind.AlertHandled => $"{c.Name}'s alert handled another way",
                 _ => c.Name,
             }, c.CreatedAtUtc)))
             .OrderByDescending(e => e.At).Take(8).ToArray();
 
         return new Dashboard(
-            new Dictionary<string, int>
-            {
-                ["New"] = Count(QuoteStatus.New),
-                ["Contacted"] = Count(QuoteStatus.Contacted),
-                ["Quoted"] = Count(QuoteStatus.Quoted),
-                ["Scheduled"] = Count(QuoteStatus.Scheduled),
-            },
+            InquiryStatuses.Open.ToDictionary(st => st.ToString(), Count),
             completedRecently, Count(QuoteStatus.Completed),
             Count(QuoteStatus.New), oldestNew,
             followUps.Select(f => new FollowUpDue(f.Reference, f.Name, f.Due, f.Last)).ToArray(),
+            upcoming,
             new Dictionary<string, int>
             {
                 ["sent"] = alerts.FirstOrDefault(a => a.Key == NotificationStatus.Sent)?.Count ?? 0,
@@ -99,7 +110,7 @@ public class DashboardController(MopBossDbContext db, TimeProvider clock) : Cont
             attention.ToArray(), recent);
     }
 
-    /// <summary>Request alerts by state: failed (needs you), pending, sent, handled.</summary>
+    /// <summary>Inquiry alerts by state: failed (needs you), pending, sent, handled.</summary>
     [HttpGet("alerts")]
     [Authorize(Policy = "perm:" + Permissions.RequestsView)]
     public async Task<AlertListItem[]> Alerts([FromQuery] string state = "failed")

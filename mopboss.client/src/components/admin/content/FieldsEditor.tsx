@@ -329,7 +329,7 @@ function RichField({
 }
 
 const PAGES: Array<[string, string]> = [
-  ['/quote', 'Get a quote'],
+  ['/contact', 'Get in Touch'],
   ['/services', 'Services'],
   ['/about', 'About'],
   ['/gallery', 'Before & after'],
@@ -347,7 +347,7 @@ function LinkSheet({
 }) {
   const [label, setLabel] = useState(text || '');
   const [kind, setKind] = useState<'page' | 'phone' | 'email'>('page');
-  const [page, setPage] = useState('/quote');
+  const [page, setPage] = useState('/contact');
   const [other, setOther] = useState('');
   const href =
     kind === 'page'

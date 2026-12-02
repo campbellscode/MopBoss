@@ -103,7 +103,7 @@ export async function AboutPage() {
             />
             <p className={styles.lead}>{aboutPage.lead}</p>
             <div className={styles.heroCtas}>
-              <BossLink href={nav.quote.href}>
+              <BossLink href={nav.contact.href}>
                 {bossTreatment} <ArrowRight />
               </BossLink>
               <GhostLink href={telHref} size="tall">

@@ -7,18 +7,27 @@ import { api, errorText } from '../api';
 import { AdminShell } from '../AdminShell';
 import { Icon } from '../icons';
 import { Button, Notice, PageHead, cx, s, when } from '../ui';
-import { AlertChip, LIFECYCLE, StatusChip, endOfToday, type AlertState } from './shared';
+import {
+  AlertChip,
+  LIFECYCLE,
+  StatusChip,
+  endOfToday,
+  statusLabel,
+  type AlertState,
+} from './shared';
 
 type Item = {
   reference: string;
   name: string;
   service: string;
-  property: string;
-  frequency: string;
+  location: string | null;
+  preferredContact: 'Call' | 'Text' | 'Email' | null;
   status: string;
   createdAt: string;
   alert: AlertState;
   followUpDueAt: string | null;
+  walkthroughAt: string | null;
+  scheduledFor: string | null;
 };
 type Page = {
   items: Item[];
@@ -50,7 +59,7 @@ function readFilters(): Filters {
 
 export function RequestsPage() {
   return (
-    <AdminShell title="Quote requests">
+    <AdminShell title="Customer inquiries">
       <RequestsContent />
     </AdminShell>
   );
@@ -117,14 +126,14 @@ function RequestsContent() {
   return (
     <>
       <PageHead
-        title="Quote requests"
-        sub="Everyone who asked for a quote through the website. Newest first."
+        title="Customer inquiries"
+        sub="Everyone who got in touch through the website. Newest first."
       />
       <div className={s.toolbar}>
         <div className={s.search}>
           <Icon name="search" size={18} />
           <label className={s.srOnly} htmlFor="req-q">
-            Search requests
+            Search inquiries
           </label>
           <input
             id="req-q"
@@ -175,7 +184,7 @@ function RequestsContent() {
             aria-pressed={(filters?.status ?? 'All') === st}
             onClick={() => update({ status: st })}
           >
-            {st}
+            {st === 'All' ? 'All' : statusLabel(st)}
             <span className={s.pillCount}>
               {st === 'All' ? total : (data?.statusCounts[st] ?? 0)}
             </span>
@@ -183,7 +192,7 @@ function RequestsContent() {
         ))}
       </div>
       <p className={s.srOnly} aria-live="polite">
-        {data ? `${data.total} requests shown` : ''}
+        {data ? `${data.total} inquiries shown` : ''}
       </p>
 
       {error && <Notice tone="bad">{error}</Notice>}
@@ -191,10 +200,10 @@ function RequestsContent() {
       {data && data.items.length === 0 && (
         <div className={s.empty} style={{ marginTop: 8 }}>
           <Icon name="search" size={40} />
-          <h3>{total === 0 ? 'No requests yet' : 'No requests match'}</h3>
+          <h3>{total === 0 ? 'No inquiries yet' : 'No inquiries match'}</h3>
           <p className={cx(s.small, s.muted)} style={{ marginTop: 6 }}>
             {total === 0
-              ? 'When customers send the quote form, their requests appear here.'
+              ? 'When customers send the contact form, their inquiries appear here.'
               : 'Try a different name, or clear the filters.'}
           </p>
           {total > 0 && (
@@ -230,7 +239,7 @@ function RequestsContent() {
             ))}
           </ul>
           <table className={s.rtable}>
-            <caption className={s.srOnly}>Quote requests</caption>
+            <caption className={s.srOnly}>Customer inquiries</caption>
             <thead>
               <tr>
                 <th scope="col">Customer</th>
@@ -255,7 +264,12 @@ function RequestsContent() {
                   <td>
                     {r.service}
                     <div className={cx(s.tiny, s.muted)}>
-                      {r.property} · {r.frequency}
+                      {[
+                        r.location,
+                        r.preferredContact && `Prefers ${r.preferredContact.toLowerCase()}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </div>
                   </td>
                   <td>{when(r.createdAt)}</td>
@@ -308,6 +322,12 @@ function Flag({ item }: { item: Item }) {
     return (
       <span className={s.flag}>
         <Icon name="alert" size={14} /> Not emailed to you
+      </span>
+    );
+  if (item.status === 'WalkthroughScheduled' && item.walkthroughAt)
+    return (
+      <span className={cx(s.flag, s.flagWarn)}>
+        <Icon name="clock" size={14} /> Walkthrough {when(item.walkthroughAt).toLowerCase()}
       </span>
     );
   if (isDue(item))

@@ -12,8 +12,12 @@ import {
   AlertChip,
   LIFECYCLE,
   STATUS_HELP,
+  STATUS_LABEL,
+  STATUS_SHORT,
   StatusChip,
+  localIso,
   money,
+  toLocalInput,
   type AlertState,
   type Status,
 } from './shared';
@@ -32,18 +36,27 @@ type Detail = {
   createdAt: string;
   updatedAt: string;
   service: string;
-  property: string;
-  bedrooms: number;
-  bathrooms: number;
-  squareFeet: string;
-  frequency: string;
   name: string;
   phone: string | null;
   email: string | null;
-  zip: string | null;
+  preferredContact: 'Call' | 'Text' | 'Email' | null;
+  location: string | null;
   message: string | null;
+  /** Only for inquiries sent through the earlier online quote form. */
+  earlierForm: {
+    property: string | null;
+    bedrooms: number | null;
+    bathrooms: number | null;
+    squareFeet: string | null;
+    frequency: string | null;
+    zip: string | null;
+  } | null;
   quotedPrice: number | null;
+  walkthroughAt: string | null;
+  propertyAddress: string | null;
+  inspectionNotes: string | null;
   scheduledFor: string | null;
+  appointmentDetails: string | null;
   followUpDueAt: string | null;
   cancelReason: string | null;
   alert: {
@@ -60,13 +73,15 @@ type Detail = {
 };
 
 const METHODS = ['Called', 'Texted', 'Emailed', 'Visited', 'Other'];
+// Must match RequestsController.FollowUpOutcomes on the server.
 const OUTCOMES = [
   'Spoke with them',
   'Left a voicemail',
   'No answer',
-  'Sent a price',
+  'Arranged a walkthrough',
+  'Sent the quote',
   "They're thinking it over",
-  'Booked the job',
+  'Booked the cleaning',
   'Other',
 ];
 const REMINDERS: Array<[string, string]> = [
@@ -81,8 +96,15 @@ const CANCEL_REASONS = [
   'Found another option',
   'Outside my area',
   "Couldn't reach them",
+  'Quote not accepted',
+  'Not a job for Mop Boss',
   'Other',
 ];
+const PREFERRED: Record<string, string> = {
+  Call: 'Call them',
+  Text: 'Text them',
+  Email: 'Email them',
+};
 
 const digits = (v: string | null) => (v ?? '').replace(/[^\d+]/g, '');
 /** 9:00 in the morning, local time, N days from now. */
@@ -95,7 +117,7 @@ const morningIn = (days: number) => {
 
 export function RequestDetailPage() {
   return (
-    <AdminShell title="Quote request">
+    <AdminShell title="Customer inquiry">
       <DetailContent />
     </AdminShell>
   );
@@ -158,7 +180,7 @@ function DetailContent() {
     return (
       <>
         <Link className={s.back} href="/admin/requests">
-          <Icon name="left" size={18} /> All requests
+          <Icon name="left" size={18} /> All inquiries
         </Link>
         <Notice tone="bad">{error}</Notice>
       </>
@@ -166,7 +188,7 @@ function DetailContent() {
   if (!r) return <div className={s.skeleton} />;
   const canEdit = can('Requests.Edit');
   const idx = LIFECYCLE.indexOf(r.status);
-  const subject = encodeURIComponent(`Your Mop Boss quote (${r.reference})`);
+  const subject = encodeURIComponent(`Your Mop Boss inquiry (${r.reference})`);
 
   const alertCard = (
     <section
@@ -179,7 +201,7 @@ function DetailContent() {
       </div>
       {r.alert.state === 'sent' && (
         <p className={s.small}>
-          This request reached your inbox {r.alert.sentAt ? when(r.alert.sentAt).toLowerCase() : ''}
+          This inquiry reached your inbox {r.alert.sentAt ? when(r.alert.sentAt).toLowerCase() : ''}
           .
         </p>
       )}
@@ -200,7 +222,7 @@ function DetailContent() {
         <>
           <div className={s.why}>{r.alert.reason}</div>
           <p className={cx(s.tiny, s.muted)} style={{ margin: '8px 0 12px' }}>
-            Tried {r.alert.attempts} times. The request itself is safe here, and you can reply to
+            Tried {r.alert.attempts} times. The inquiry itself is safe here, and you can reply to
             the customer now.
           </p>
           {can('Alerts.Resolve') && (
@@ -213,7 +235,7 @@ function DetailContent() {
                   change(
                     '/alert/retry',
                     undefined,
-                    'Sending again to your request-alert address.',
+                    'Sending again to your inquiry-alert address.',
                     'refresh',
                   )
                 }
@@ -233,7 +255,7 @@ function DetailContent() {
   return (
     <>
       <Link className={s.back} href="/admin/requests">
-        <Icon name="left" size={18} /> All requests
+        <Icon name="left" size={18} /> All inquiries
       </Link>
       <div className={s.pageHead} style={{ marginBottom: 14 }}>
         <div>
@@ -249,7 +271,7 @@ function DetailContent() {
       {stale && (
         <div style={{ marginBottom: 14 }}>
           <Notice tone="warn">
-            Someone changed this request while you were looking at it.{' '}
+            Someone changed this inquiry while you were looking at it.{' '}
             <button type="button" className={s.linkBtn} onClick={load}>
               Reload the latest
             </button>
@@ -291,20 +313,20 @@ function DetailContent() {
 
           <section className={cx(s.card, s.pad)} aria-labelledby="st-h">
             <div className={s.cardHead}>
-              <h3 id="st-h">Where this request stands</h3>
+              <h3 id="st-h">Where this inquiry stands</h3>
               {canEdit && r.status !== 'Cancelled' && (
                 <button
                   type="button"
                   className={cx(s.linkBtn, s.small)}
                   onClick={() => setAsking('Cancelled')}
                 >
-                  Cancel request
+                  Close or cancel
                 </button>
               )}
             </div>
             {r.status === 'Cancelled' ? (
               <Notice tone="info" icon="x">
-                Cancelled: {r.cancelReason ?? 'no reason given'}.{' '}
+                Closed or cancelled: {r.cancelReason ?? 'no reason given'}.{' '}
                 {canEdit && (
                   <button type="button" className={s.linkBtn} onClick={() => setAsking('New')}>
                     Reopen
@@ -322,11 +344,11 @@ function DetailContent() {
                       className={state}
                       disabled={!canEdit}
                       aria-current={i === idx ? 'step' : undefined}
-                      aria-label={`${st}${i < idx ? ' (done)' : i === idx ? ' (current)' : ''}`}
+                      aria-label={`${STATUS_LABEL[st]}${i < idx ? ' (done)' : i === idx ? ' (current)' : ''}`}
                       onClick={() => st !== r.status && setAsking(st)}
                     >
                       <span className={s.pip}>{i < idx && <Icon name="check" size={14} />}</span>
-                      {st}
+                      <span>{STATUS_SHORT[st]}</span>
                     </button>
                   );
                 })}
@@ -334,6 +356,12 @@ function DetailContent() {
             )}
             <p className={cx(s.small, s.muted)}>
               {STATUS_HELP[r.status]}
+              {r.status === 'WalkthroughScheduled' && r.walkthroughAt && (
+                <>
+                  {' '}
+                  · <b className={s.ink}>{when(r.walkthroughAt)}</b>
+                </>
+              )}
               {r.status === 'Scheduled' && r.scheduledFor && (
                 <>
                   {' '}
@@ -351,7 +379,7 @@ function DetailContent() {
 
           <section className={cx(s.card, s.pad)} aria-labelledby="d-h">
             <div className={s.cardHead}>
-              <h3 id="d-h">What they asked for</h3>
+              <h3 id="d-h">What they sent</h3>
             </div>
             <dl className={s.dl}>
               <div>
@@ -359,18 +387,8 @@ function DetailContent() {
                 <dd>{r.service}</dd>
               </div>
               <div>
-                <dt>Home</dt>
-                <dd>
-                  {r.property} · {r.bedrooms} bed · {r.bathrooms} bath · {r.squareFeet} sq ft
-                </dd>
-              </div>
-              <div>
-                <dt>How often</dt>
-                <dd>{r.frequency}</dd>
-              </div>
-              <div>
-                <dt>ZIP code</dt>
-                <dd>{r.zip ?? 'Not given'}</dd>
+                <dt>Prefers</dt>
+                <dd>{r.preferredContact ? PREFERRED[r.preferredContact] : 'Not stated'}</dd>
               </div>
               <div>
                 <dt>Phone</dt>
@@ -381,12 +399,42 @@ function DetailContent() {
                 <dd>{r.email ?? 'Not given'}</dd>
               </div>
               <div>
+                <dt>City or ZIP</dt>
+                <dd>{r.location ?? r.earlierForm?.zip ?? 'Not given'}</dd>
+              </div>
+              <div>
                 <dt>Their message</dt>
                 <dd style={{ fontWeight: 400, whiteSpace: 'pre-wrap' }}>
                   {r.message || 'No message'}
                 </dd>
               </div>
             </dl>
+            {r.earlierForm && (
+              <>
+                <p className={cx(s.small, s.muted)} style={{ margin: '12px 0 4px' }}>
+                  Sent through the earlier online quote form:
+                </p>
+                <dl className={s.dl}>
+                  <div>
+                    <dt>Home</dt>
+                    <dd>
+                      {[
+                        r.earlierForm.property,
+                        r.earlierForm.bedrooms !== null ? `${r.earlierForm.bedrooms} bed` : null,
+                        r.earlierForm.bathrooms !== null ? `${r.earlierForm.bathrooms} bath` : null,
+                        r.earlierForm.squareFeet ? `${r.earlierForm.squareFeet} sq ft` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || 'Not given'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>How often</dt>
+                    <dd>{r.earlierForm.frequency ?? 'Not given'}</dd>
+                  </div>
+                </dl>
+              </>
+            )}
           </section>
 
           <section className={cx(s.card, s.pad)} aria-labelledby="h-h">
@@ -430,23 +478,34 @@ function DetailContent() {
         <div className={s.stack} style={{ ['--gap' as string]: '14px' }}>
           {r.alert.state === 'failed' && alertCard}
           {canEdit && (
+            <FollowUpCard
+              r={r}
+              onSave={(body) =>
+                change('/follow-ups', { ...body, version: r.version }, 'Contact logged.')
+              }
+            />
+          )}
+          {canEdit ? (
+            <JobDetailsCard
+              key={r.version}
+              r={r}
+              onSave={(body) =>
+                change('/details', { ...body, version: r.version }, 'Job details saved.')
+              }
+            />
+          ) : (
+            <JobDetailsView r={r} />
+          )}
+          {canEdit && (
             <PriceCard
               r={r}
               onSave={(amount) =>
                 change(
                   '/price',
                   { amount, version: r.version },
-                  `Price saved: ${money(amount)}.`,
+                  `Quote saved: ${money(amount)}.`,
                   'money',
                 )
-              }
-            />
-          )}
-          {canEdit && (
-            <FollowUpCard
-              r={r}
-              onSave={(body) =>
-                change('/follow-ups', { ...body, version: r.version }, 'Follow-up logged.')
               }
             />
           )}
@@ -471,7 +530,7 @@ function DetailContent() {
               await change(
                 '/status',
                 { status: asking, version: r.version, ...extra },
-                `Marked as ${asking}.`,
+                `Marked as ${STATUS_LABEL[asking].toLowerCase()}.`,
               )
             )
               setAsking(null);
@@ -502,20 +561,29 @@ function StatusSheet({
   onConfirm: (extra: {
     price?: number;
     scheduledFor?: string;
+    walkthroughAt?: string;
     cancelReason?: string;
   }) => Promise<void>;
 }) {
   const [price, setPrice] = useState(r.quotedPrice?.toString() ?? '');
-  const [date, setDate] = useState('');
+  const [date, setDate] = useState(
+    toLocalInput(next === 'WalkthroughScheduled' ? r.walkthroughAt : r.scheduledFor),
+  );
   const [reason, setReason] = useState(CANCEL_REASONS[0]);
   const [other, setOther] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const extra: { price?: number; scheduledFor?: string; cancelReason?: string } = {};
+    const extra: {
+      price?: number;
+      scheduledFor?: string;
+      walkthroughAt?: string;
+      cancelReason?: string;
+    } = {};
     if (next === 'Quoted' && price.trim()) extra.price = Number(price.replace(/[^\d.]/g, ''));
-    if (next === 'Scheduled' && date) extra.scheduledFor = new Date(date).toISOString();
+    if (next === 'Scheduled' && date) extra.scheduledFor = localIso(date) ?? undefined;
+    if (next === 'WalkthroughScheduled' && date) extra.walkthroughAt = localIso(date) ?? undefined;
     if (next === 'Cancelled') extra.cancelReason = reason === 'Other' ? other.trim() : reason;
     await onConfirm(extra);
     setBusy(false);
@@ -524,7 +592,9 @@ function StatusSheet({
   return (
     <Sheet
       title={
-        next === 'New' && r.status === 'Cancelled' ? 'Reopen this request?' : `Mark as ${next}?`
+        next === 'New' && r.status === 'Cancelled'
+          ? 'Reopen this inquiry?'
+          : `Mark as ${STATUS_LABEL[next].toLowerCase()}?`
       }
       onClose={onClose}
       footer={
@@ -536,7 +606,11 @@ function StatusSheet({
             disabled={invalid}
             onClick={submit}
           >
-            {next === 'New' && r.status === 'Cancelled' ? 'Reopen' : `Mark as ${next}`}
+            {next === 'New' && r.status === 'Cancelled'
+              ? 'Reopen'
+              : next === 'Cancelled'
+                ? 'Close or cancel'
+                : 'Save'}
           </Button>
         </>
       }
@@ -548,7 +622,10 @@ function StatusSheet({
         </p>
         {next === 'Quoted' && (
           <div style={{ marginTop: 12 }}>
-            <Field label="Price you quoted (optional)">
+            <Field
+              label="Price you quoted (optional)"
+              hint="After the walkthrough. Private: the website never shows prices."
+            >
               {(p) => (
                 <div className={s.money}>
                   <span>$</span>
@@ -564,9 +641,15 @@ function StatusSheet({
             </Field>
           </div>
         )}
-        {next === 'Scheduled' && (
+        {(next === 'Scheduled' || next === 'WalkthroughScheduled') && (
           <div style={{ marginTop: 12 }}>
-            <Field label="Date and time (optional)">
+            <Field
+              label={
+                next === 'Scheduled'
+                  ? 'Cleaning date and time (optional)'
+                  : 'Walkthrough date and time (optional)'
+              }
+            >
               {(p) => (
                 <input
                   {...p}
@@ -622,9 +705,12 @@ function PriceCard({ r, onSave }: { r: Detail; onSave: (amount: number) => Promi
   return (
     <section className={cx(s.card, s.pad)} aria-labelledby="p-h">
       <div className={s.cardHead}>
-        <h3 id="p-h">Your price</h3>
+        <h3 id="p-h">Your quote</h3>
       </div>
-      <Field label="Price you quoted" hint="Private. Customers never see this here.">
+      <Field
+        label="Price you quoted after the walkthrough"
+        hint="Private. The website never shows prices."
+      >
         {(p) => (
           <div className={s.money}>
             <span>$</span>
@@ -650,7 +736,7 @@ function PriceCard({ r, onSave }: { r: Detail; onSave: (amount: number) => Promi
           setBusy(false);
         }}
       >
-        Save price
+        Save quote
       </Button>
     </section>
   );
@@ -679,7 +765,7 @@ function FollowUpCard({
   return (
     <section className={cx(s.card, s.pad)} aria-labelledby="f-h">
       <div className={s.cardHead}>
-        <h3 id="f-h">Log a follow-up</h3>
+        <h3 id="f-h">Contact log</h3>
       </div>
       <Field label="How">
         {(p) => (
@@ -756,8 +842,155 @@ function FollowUpCard({
           setBusy(false);
         }}
       >
-        Log follow-up
+        Log contact
       </Button>
+    </section>
+  );
+}
+
+type DetailsBody = {
+  propertyAddress: string;
+  walkthroughAt: string | null;
+  inspectionNotes: string;
+  scheduledFor: string | null;
+  appointmentDetails: string;
+};
+
+/**
+ * What Linda learns after getting in touch: the address, the walkthrough, what she saw and
+ * the cleaning appointment. Never collected by the website. Remounted on every saved
+ * change (key = version) so it always starts from what is stored.
+ */
+function JobDetailsCard({
+  r,
+  onSave,
+}: {
+  r: Detail;
+  onSave: (b: DetailsBody) => Promise<boolean>;
+}) {
+  const [address, setAddress] = useState(r.propertyAddress ?? '');
+  const [walk, setWalk] = useState(toLocalInput(r.walkthroughAt));
+  const [notes, setNotes] = useState(r.inspectionNotes ?? '');
+  const [cleaning, setCleaning] = useState(toLocalInput(r.scheduledFor));
+  const [appointment, setAppointment] = useState(r.appointmentDetails ?? '');
+  const [busy, setBusy] = useState(false);
+  const changed =
+    address !== (r.propertyAddress ?? '') ||
+    walk !== toLocalInput(r.walkthroughAt) ||
+    notes !== (r.inspectionNotes ?? '') ||
+    cleaning !== toLocalInput(r.scheduledFor) ||
+    appointment !== (r.appointmentDetails ?? '');
+  return (
+    <section className={cx(s.card, s.pad)} aria-labelledby="j-h">
+      <div className={s.cardHead}>
+        <h3 id="j-h">Job details</h3>
+        <span className={s.private}>
+          <Icon name="lock" size={12} /> Private
+        </span>
+      </div>
+      <Field label="Property address" hint="Once they've shared it with you.">
+        {(p) => (
+          <input
+            {...p}
+            className={s.input}
+            maxLength={300}
+            autoComplete="off"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Walkthrough date and time">
+        {(p) => (
+          <input
+            {...p}
+            className={s.input}
+            type="datetime-local"
+            value={walk}
+            onChange={(e) => setWalk(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Walkthrough notes" count={{ value: notes.length, max: 2000 }}>
+        {(p) => (
+          <textarea
+            {...p}
+            className={s.input}
+            maxLength={2000}
+            placeholder="Rooms, condition, pets, access, anything that shapes the quote…"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Cleaning date and time">
+        {(p) => (
+          <input
+            {...p}
+            className={s.input}
+            type="datetime-local"
+            value={cleaning}
+            onChange={(e) => setCleaning(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Appointment details" hint="Access, keys, who's coming, anything to remember.">
+        {(p) => (
+          <input
+            {...p}
+            className={s.input}
+            maxLength={500}
+            value={appointment}
+            onChange={(e) => setAppointment(e.target.value)}
+          />
+        )}
+      </Field>
+      <Button
+        small
+        busy={busy}
+        disabled={!changed}
+        style={{ marginTop: 12 }}
+        onClick={async () => {
+          setBusy(true);
+          await onSave({
+            propertyAddress: address,
+            walkthroughAt: localIso(walk),
+            inspectionNotes: notes,
+            scheduledFor: localIso(cleaning),
+            appointmentDetails: appointment,
+          });
+          setBusy(false);
+        }}
+      >
+        Save job details
+      </Button>
+    </section>
+  );
+}
+
+/** Read-only job details for accounts that can view but not edit. */
+function JobDetailsView({ r }: { r: Detail }) {
+  const rows: Array<[string, string | null]> = [
+    ['Address', r.propertyAddress],
+    ['Walkthrough', r.walkthroughAt ? when(r.walkthroughAt) : null],
+    ['Walkthrough notes', r.inspectionNotes],
+    ['Cleaning', r.scheduledFor ? when(r.scheduledFor) : null],
+    ['Appointment', r.appointmentDetails],
+    ['Quote', r.quotedPrice !== null ? money(r.quotedPrice) : null],
+  ];
+  return (
+    <section className={cx(s.card, s.pad)} aria-labelledby="jv-h">
+      <div className={s.cardHead}>
+        <h3 id="jv-h">Job details</h3>
+      </div>
+      <dl className={s.dl}>
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd style={{ whiteSpace: 'pre-wrap' }}>{v ?? 'Not yet'}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }
@@ -840,7 +1073,7 @@ function HandledSheet({
       }
     >
       <p>
-        Use this when you&apos;ve got the request without the email, so it stops asking for
+        Use this when you&apos;ve got the inquiry without the email, so it stops asking for
         attention. It won&apos;t be emailed.
       </p>
       <fieldset className={s.fieldset}>

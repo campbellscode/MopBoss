@@ -1,36 +1,33 @@
 import { deployment, type Deployment } from '@/lib/deployment';
-import type { QuoteAnswers, SubmitFailure, SubmitResult } from './machine';
+import type { ContactAnswers, SubmitFailure, SubmitResult } from './form';
 
 /**
- * The single seam between the quote form and wherever requests end up.
+ * The single seam between the contact form and wherever inquiries end up.
  *
- * - live: a valid NEXT_PUBLIC_QUOTE_API_URL. Requests go to MopBoss.Server, which
+ * - live: a valid NEXT_PUBLIC_QUOTE_API_URL. Inquiries go to MopBoss.Server, which
  *   stores them and queues Linda's email.
  * - demo: only with an explicit NEXT_PUBLIC_QUOTE_MODE=demo outside production.
  *   Nothing is sent, and the confirmation says so.
  * - unavailable: anything else (missing, invalid or unsafe settings). The build guard
  *   in next.config.ts normally stops such a build; if one slips through, the form tells
  *   visitors to phone Linda instead of pretending to send.
+ *
+ * (The variable names predate the contact form and are kept so deployments keep working.)
  */
 
-export type QuoteRequestPayload = {
+export type InquiryPayload = {
+  name: string;
+  email?: string;
+  phone?: string;
+  preferredContact: string;
+  /** City or ZIP code. */
+  location: string;
+  /** The service's stable id, or "not-sure"; the server checks it against what's offered now. */
+  serviceKey: string;
   /** The service's name as the visitor saw it (the server stores the current name). */
   service: string;
-  /** The service's stable id; the server checks it against what's offered now. */
-  serviceKey: string;
-  property: string;
-  bedrooms: number;
-  bathrooms: number;
-  squareFeet: string;
-  frequency: string;
-  contact: {
-    name: string;
-    phone?: string;
-    email?: string;
-    zip?: string;
-  };
-  notes?: string;
-  /** Honeypot value. The API silently drops requests where it is non-empty. */
+  message: string;
+  /** Honeypot value. The API silently drops inquiries where it is non-empty. */
   website: string;
   /** ISO timestamp of when the visitor pressed send (informational). */
   submittedAt: string;
@@ -43,8 +40,8 @@ export type SubmitOutcome =
   | { ok: true; result: SubmitResult }
   | { ok: false; failure: SubmitFailure; services?: OfferedService[] };
 
-export type QuoteAdapter = (
-  payload: QuoteRequestPayload,
+export type InquiryAdapter = (
+  payload: InquiryPayload,
   idempotencyKey: string,
 ) => Promise<SubmitOutcome>;
 
@@ -57,47 +54,44 @@ const optional = (v: string) => (v.trim() ? v.trim() : undefined);
 
 /** `a.service` holds the service id; `serviceName` is the name shown for it. */
 export function toPayload(
-  a: QuoteAnswers,
+  a: ContactAnswers,
   now: Date = new Date(),
   serviceName: string = a.service,
-): QuoteRequestPayload {
+): InquiryPayload {
   return {
-    service: serviceName,
+    name: a.name.trim(),
+    email: optional(a.email),
+    phone: optional(a.phone),
+    preferredContact: a.preferredContact,
+    location: a.location.trim(),
     serviceKey: a.service,
-    property: a.property,
-    bedrooms: a.beds,
-    bathrooms: a.baths,
-    squareFeet: a.size,
-    frequency: a.frequency,
-    contact: {
-      name: a.name.trim(),
-      phone: optional(a.phone),
-      email: optional(a.email),
-      zip: optional(a.zip),
-    },
-    notes: optional(a.notes),
+    service: serviceName,
+    message: a.message.trim(),
     website: a.website,
     submittedAt: now.toISOString(),
   };
 }
 
 /** Demo stand-in: waits briefly so the sending state is visible, then reports demo. Sends nothing. */
-export const demoAdapter: QuoteAdapter = async () => {
+export const demoAdapter: InquiryAdapter = async () => {
   await new Promise((resolve) => setTimeout(resolve, 600));
   return { ok: true, result: { mode: 'demo' } };
 };
 
 /** Production build with no API configured: never pretend. */
-export const unavailableAdapter: QuoteAdapter = async () => ({ ok: false, failure: 'unavailable' });
+export const unavailableAdapter: InquiryAdapter = async () => ({
+  ok: false,
+  failure: 'unavailable',
+});
 
 /**
- * Posts to MopBoss.Server. 202 (stored) and 200 (a replay of the same request) both
+ * Posts to MopBoss.Server. 202 (stored) and 200 (a replay of the same inquiry) both
  * carry the reference. Anything that leaves the outcome unknown (network error,
  * timeout, 5xx, a malformed reply) is "uncertain": retrying with the same key is safe.
  * The timeout covers the whole exchange, including reading the reply body.
  */
 export const httpAdapter =
-  (baseUrl: string, timeoutMs = SUBMIT_TIMEOUT_MS): QuoteAdapter =>
+  (baseUrl: string, timeoutMs = SUBMIT_TIMEOUT_MS): InquiryAdapter =>
   async (payload, idempotencyKey) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -112,7 +106,7 @@ export const httpAdapter =
       let response: Response;
       try {
         response = await Promise.race([
-          fetch(`${baseUrl}/api/quote`, {
+          fetch(`${baseUrl}/api/inquiries`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
             body: JSON.stringify(payload),
@@ -162,23 +156,20 @@ function offered(value: unknown): OfferedService[] | undefined {
   return list.length ? list.slice(0, 12) : undefined;
 }
 
-/** True while requests go nowhere; drives the demo wording on the confirmation. */
-export const isDemoSubmission = deployment.mode === 'demo';
-
 /** The adapter for a resolved deployment: live, demo, or an honest "unavailable". */
-export function adapterFor(resolved: Deployment = deployment): QuoteAdapter {
+export function adapterFor(resolved: Deployment = deployment): InquiryAdapter {
   if (resolved.mode === 'live' && resolved.quoteApiUrl) return httpAdapter(resolved.quoteApiUrl);
   return resolved.mode === 'demo' ? demoAdapter : unavailableAdapter;
 }
 
 /**
- * Submit a quote request. The honeypot value travels with the payload; the API drops
- * bot submissions while answering like a success. Adapter exceptions become "uncertain".
+ * Send an inquiry. The honeypot value travels with the payload; the API drops bot
+ * submissions while answering like a success. Adapter exceptions become "uncertain".
  */
-export async function submitQuoteRequest(
-  payload: QuoteRequestPayload,
+export async function submitInquiry(
+  payload: InquiryPayload,
   idempotencyKey: string,
-  adapter: QuoteAdapter = adapterFor(),
+  adapter: InquiryAdapter = adapterFor(),
 ): Promise<SubmitOutcome> {
   try {
     return await adapter(payload, idempotencyKey);

@@ -1,7 +1,7 @@
 # Your Mop Boss Command Center
 
 A short guide for Linda. The Command Center is the private part of your website where you
-see quote requests and change what your website says. It works on your phone and your
+see customer inquiries and change what your website says. It works on your phone and your
 computer. There's also a **Help** page inside it with these same steps.
 
 ---
@@ -38,34 +38,47 @@ When you sign in you'll see:
 
 ---
 
-## Quote requests
+## Customer inquiries
 
-### Look at a new request
-1. Open **Requests**. New ones are at the top, marked **New**.
-2. Tap a request to see what they asked for, their message and how to reach them.
+Your website never shows prices or books anything. Customers get in touch through the
+contact page; you call, text or email them, arrange a walkthrough, and give your quote in
+person.
+
+### Look at a new inquiry
+1. Open **Inquiries**. New ones are at the top, marked **New inquiry**.
+2. Tap an inquiry to see their message, their city or ZIP, the service they're interested in
+   and how they'd like you to get in touch (call, text or email).
 3. Use the **Call**, **Text** or **Email** buttons to get in touch.
 4. Add a **private note** if you want to remember something. Customers never see notes.
 
-### Change a request's status
-1. Open the request.
-2. Under **"Where this request stands"**, tap the step it has reached:
+### Move an inquiry along
+1. Open the inquiry.
+2. Under **"Where this inquiry stands"**, tap the step it has reached:
    - **Contacted**: you've been in touch.
-   - **Quoted**: you've sent a price (you can note the price).
-   - **Scheduled**: the job is booked (you can add the date and time).
-   - **Completed**: the job is done.
+   - **Walkthrough scheduled**: you've arranged to see the home (you can add the date and time).
+   - **Walkthrough completed**: you've seen it.
+   - **Quote provided**: you've given your price (you can note it).
+   - **Cleaning scheduled**: the cleaning is booked (you can add the date and time).
+   - **Completed**: the cleaning is done.
 3. Confirm.
-4. If the job isn't going ahead, tap **Cancel request** and say why. You can reopen it later.
+4. If it isn't going ahead, tap **Close or cancel** and choose why. You can reopen it later.
 
-Everything you change is kept in the request's **History**, with the time.
+Everything you change is kept in the inquiry's **History**, with the time.
 
-### Follow-ups
-On a request, tap **Log a follow-up** to note a call or message, and set **"Remind me to
-follow up"** with a date. Due follow-ups show on your Home screen.
+### Job details
+Once the customer has shared them, use **Job details** for the property address, the
+walkthrough date and time, your walkthrough notes, the cleaning date and time and any
+appointment details (keys, access, who's coming). Only you can see them. Upcoming
+walkthroughs and cleanings show under **Coming up** on your Home screen.
 
-### If a request email didn't reach you
-Every request is saved the moment a customer sends it, even if the email to you fails.
-1. Open **Request alerts**. Anything that couldn't be emailed is under **Needs you**.
-2. Open the request and reply to the customer. Their details are all there.
+### Contact log and reminders
+On an inquiry, use the **Contact log** to note a call, text, email or visit and what came of
+it, and set **"Remind me to follow up"** with a date. Due follow-ups show on your Home screen.
+
+### If an inquiry email didn't reach you
+Every inquiry is saved the moment a customer sends it, even if the email to you fails.
+1. Open **Inquiry alerts**. Anything that couldn't be emailed is under **Needs you**.
+2. Open the inquiry and reply to the customer. Their details are all there.
 3. Tap **Try sending again**, or, if you've already dealt with it, **I handled it another way**.
 
 If emails keep failing, tell whoever looks after your website.
@@ -92,10 +105,10 @@ Nothing you change goes live until you press **Publish**. Until then, only you c
 
 ### Add or stop offering a service
 1. Open **Services**.
-2. To add one, tap **New service**, fill in the name, a short description and the line that
-   shows under it in the quote form, then **Done**.
+2. To add one, tap **New service**, fill in the name, a short description and a short hint,
+   then **Done**.
 3. To stop offering one, tap **Edit** and switch off **Offer this service**. It disappears
-   from your website and the quote form.
+   from your website and the contact form ("Other / Not sure" is always offered).
 4. Use the arrows to change the order, then **Publish**.
 
 Past requests keep the service name they were sent with.

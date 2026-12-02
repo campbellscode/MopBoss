@@ -116,7 +116,7 @@ namespace MopBoss.Server
             builder.Services.AddCors(options => options.AddPolicy(SiteCorsPolicy, policy => policy
                 .WithOrigins(origins)
                 .WithMethods("POST")
-                .WithHeaders("Content-Type", QuotesController.IdempotencyHeader)));
+                .WithHeaders("Content-Type", InquiriesController.IdempotencyHeader)));
 
             // Forwarded headers are honoured only from proxies listed in configuration, so a
             // visitor cannot fake their IP to dodge the rate limit.
@@ -136,18 +136,18 @@ namespace MopBoss.Server
                 options.OnRejected = (context, _) =>
                 {
                     var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait)
-                        ? wait : RateLimits.QuoteWindow;
+                        ? wait : RateLimits.InquiryWindow;
                     context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
                     return ValueTask.CompletedTask;
                 };
                 AdminSetup.AddAuthRateLimit(options);
-                options.AddPolicy(RateLimits.QuotePolicy, context =>
+                options.AddPolicy(RateLimits.InquiryPolicy, context =>
                     RateLimitPartition.GetFixedWindowLimiter(
                         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                         _ => new FixedWindowRateLimiterOptions
                         {
-                            PermitLimit = RateLimits.QuotePermitLimit,
-                            Window = RateLimits.QuoteWindow,
+                            PermitLimit = RateLimits.InquiryPermitLimit,
+                            Window = RateLimits.InquiryWindow,
                             QueueLimit = 0,
                         }));
             });

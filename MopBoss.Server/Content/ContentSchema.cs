@@ -298,14 +298,14 @@ public static partial class ContentSchema
             var summary = Text("summary", "Short description", 1, 140);
             var tagline = Text("tagline", "Tagline", 0, 60);
             var description = Text("description", "Description", 0, 400);
-            var quoteHint = Text("quoteHint", "Quote form hint", 1, 40);
+            var quoteHint = Text("quoteHint", "Contact form hint", 1, 40);
             var icon = Text("icon", "Icon", 1, 20);
             var ground = Text("ground", "Colour", 1, 20);
             var pricing = Text("pricing", "Pricing", 0, 120);
             var goodFor = List("goodFor", "Good for", 4, 30);
             var inclusions = List("inclusions", "What's included", 12, 100);
             if (error is not null) return ValidationOutcome.Fail(error);
-            if (!ServiceKey().IsMatch(key)) return ValidationOutcome.Fail("A service id isn't valid.");
+            if (!ServiceKey().IsMatch(key) || key == Quotes.InquiryDto.NotSureKey) return ValidationOutcome.Fail("A service id isn't valid.");
             if (!keys.Add(key)) return ValidationOutcome.Fail("Two services have the same id.");
             if (!names.Add(name)) return ValidationOutcome.Fail($"Two services are called \"{name}\". Give each a different name.");
             if (!ServiceIcons.Contains(icon)) return ValidationOutcome.Fail($"{name}: choose one of the icons.");

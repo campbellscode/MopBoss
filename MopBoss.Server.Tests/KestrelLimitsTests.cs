@@ -34,8 +34,8 @@ public class KestrelLimitsTests : IDisposable
 
     private Task<HttpResponseMessage> Post(HttpContent content)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/quote") { Content = content };
-        request.Headers.Add(QuotesController.IdempotencyHeader, Guid.NewGuid().ToString());
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/inquiries") { Content = content };
+        request.Headers.Add(InquiriesController.IdempotencyHeader, Guid.NewGuid().ToString());
         return _client.SendAsync(request);
     }
 
@@ -59,8 +59,8 @@ public class KestrelLimitsTests : IDisposable
     [Fact]
     public async Task Answers_413_for_a_declared_oversized_body_and_stores_nothing()
     {
-        var huge = new string('x', QuotesController.MaxBodyBytes + 1024);
-        var response = await Post(JsonContent.Create(Payloads.Valid(notes: huge)));
+        var huge = new string('x', InquiriesController.MaxBodyBytes + 1024);
+        var response = await Post(JsonContent.Create(Payloads.Valid(message: huge)));
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
         Assert.Equal(0, _factory.Query(db => db.QuoteRequests.Count()));
     }
@@ -69,7 +69,7 @@ public class KestrelLimitsTests : IDisposable
     public async Task Answers_413_for_a_chunked_body_that_grows_past_the_limit()
     {
         var json = Encoding.UTF8.GetBytes(
-            System.Text.Json.JsonSerializer.Serialize(Payloads.Valid(notes: new string('x', (int)Program.MaxRequestBodyBytes * 2)),
+            System.Text.Json.JsonSerializer.Serialize(Payloads.Valid(message: new string('x', (int)Program.MaxRequestBodyBytes * 2)),
                 new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
         var response = await Post(new UnknownLengthContent(json));
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);

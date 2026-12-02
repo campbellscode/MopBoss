@@ -1,27 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { initialState } from './machine';
+import { emptyAnswers } from './form';
 import {
   demoAdapter,
   httpAdapter,
   adapterFor,
-  submitQuoteRequest,
+  submitInquiry,
   toPayload,
   unavailableAdapter,
-  type QuoteAdapter,
+  type InquiryAdapter,
 } from './submit';
 import { newIdempotencyKey } from './idempotency';
 
 const answers = {
-  ...initialState().answers,
-  service: 'deep',
-  property: 'House',
-  size: '1,000 to 2,000',
-  frequency: 'Weekly',
+  ...emptyAnswers(),
   name: '  Dana Smith ',
   phone: '',
   email: 'dana@example.com',
-  zip: '45202',
-  notes: '',
+  preferredContact: 'Email' as const,
+  location: ' Mason ',
+  service: 'deep',
+  message: '  Three bedrooms.\nTwo cats.  ',
 };
 
 const KEY = '6f1c2b0e-3d4a-4b5c-8d9e-0f1a2b3c4d5e';
@@ -33,20 +31,33 @@ afterEach(() => {
 });
 
 describe('toPayload', () => {
-  it('builds a typed payload, trimming values and dropping empty optional fields', () => {
+  it('builds the inquiry, trimming values and dropping empty optional contact details', () => {
     expect(toPayload(answers, new Date('2026-11-27T12:00:00Z'), 'Deep Cleaning')).toEqual({
-      service: 'Deep Cleaning',
+      name: 'Dana Smith',
+      email: 'dana@example.com',
+      phone: undefined,
+      preferredContact: 'Email',
+      location: 'Mason',
       serviceKey: 'deep',
-      property: 'House',
-      bedrooms: 2,
-      bathrooms: 1,
-      squareFeet: '1,000 to 2,000',
-      frequency: 'Weekly',
-      contact: { name: 'Dana Smith', phone: undefined, email: 'dana@example.com', zip: '45202' },
-      notes: undefined,
+      service: 'Deep Cleaning',
+      message: 'Three bedrooms.\nTwo cats.',
       website: '',
       submittedAt: '2026-11-27T12:00:00.000Z',
     });
+  });
+
+  it('never sends home size, address, schedule or price fields', () => {
+    const keys = Object.keys(toPayload(answers));
+    for (const retired of [
+      'property',
+      'bedrooms',
+      'bathrooms',
+      'squareFeet',
+      'frequency',
+      'contact',
+      'notes',
+    ])
+      expect(keys).not.toContain(retired);
   });
 });
 
@@ -63,7 +74,7 @@ describe('httpAdapter', () => {
 
     expect(outcome).toEqual({ ok: true, result: { mode: 'live', reference: 'MB-7K3Q9X' } });
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${API}/api/quote`);
+    expect(url).toBe(`${API}/api/inquiries`);
     expect(init).toMatchObject({
       method: 'POST',
       credentials: 'omit',
@@ -72,7 +83,7 @@ describe('httpAdapter', () => {
     expect(JSON.parse(init.body)).toEqual(JSON.parse(JSON.stringify(payload)));
   });
 
-  it('treats a 200 replay of the same request as success with the original reference', async () => {
+  it('treats a 200 replay of the same inquiry as success with the original reference', async () => {
     vi.stubGlobal('fetch', reply(200, { reference: 'MB-7K3Q9X' }));
     await expect(httpAdapter(API)(toPayload(answers), KEY)).resolves.toEqual({
       ok: true,
@@ -213,8 +224,8 @@ describe('modes', () => {
   });
 
   it('turns an adapter exception into an uncertain failure', async () => {
-    const adapter = vi.fn<QuoteAdapter>().mockRejectedValue(new Error('boom'));
-    await expect(submitQuoteRequest(toPayload(answers), KEY, adapter)).resolves.toEqual({
+    const adapter = vi.fn<InquiryAdapter>().mockRejectedValue(new Error('boom'));
+    await expect(submitInquiry(toPayload(answers), KEY, adapter)).resolves.toEqual({
       ok: false,
       failure: 'uncertain',
     });

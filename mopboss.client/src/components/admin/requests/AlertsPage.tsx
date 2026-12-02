@@ -28,7 +28,7 @@ const TABS: Array<[string, string]> = [
 
 export function AlertsPage() {
   return (
-    <AdminShell title="Request alerts">
+    <AdminShell title="Inquiry alerts">
       <AlertsContent />
     </AdminShell>
   );
@@ -51,8 +51,8 @@ function AlertsContent() {
   return (
     <>
       <PageHead
-        title="Request alerts"
-        sub="Every new request is saved first, then emailed to you. This shows whether each email got through."
+        title="Inquiry alerts"
+        sub="Every new inquiry is saved first, then emailed to you. This shows whether each email got through."
       />
       <div className={cx(s.card, s.pad)} style={{ marginBottom: 14 }}>
         <div className={s.explain}>
@@ -61,7 +61,7 @@ function AlertsContent() {
             <span>
               <b className={s.ink}>Saved</b>
               <br />
-              The request is safe the moment it&apos;s sent.
+              The inquiry is safe the moment it&apos;s sent.
             </span>
           </div>
           <div>
@@ -133,7 +133,7 @@ function AlertsContent() {
               <>
                 <div className={s.why}>{a.reason}</div>
                 <p className={cx(s.tiny, s.muted)}>
-                  Tried {a.attempts} times. The request is saved and you can reply to the customer
+                  Tried {a.attempts} times. The inquiry is saved and you can reply to the customer
                   now.
                 </p>
               </>
@@ -157,14 +157,14 @@ function AlertsContent() {
                 className={cx(s.btn, s.sm, a.state === 'failed' && s.primary)}
                 href={`/admin/requests/${a.reference}`}
               >
-                {a.state === 'failed' ? 'Open and fix' : 'Open request'}
+                {a.state === 'failed' ? 'Open and fix' : 'Open inquiry'}
               </Link>
             </div>
           </article>
         ))}
       </div>
       <p className={cx(s.tiny, s.muted)} style={{ marginTop: 14 }}>
-        &ldquo;Try sending again&rdquo; only ever emails your request-alert address, which is set on
+        &ldquo;Try sending again&rdquo; only ever emails your inquiry-alert address, which is set on
         the server. It can&apos;t send to anyone else.
       </p>
     </>

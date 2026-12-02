@@ -3,7 +3,7 @@ import type { Unconfirmed } from './facts';
 /**
  * DRAFT: the five service categories are suggestions awaiting Linda's approval.
  * Edit, add or remove services here; the homepage menu, mobile rail, services page,
- * jump navigation and quote form all read from this list.
+ * jump navigation and contact form all read from this list.
  */
 
 export type ServiceIcon = 'home' | 'bucket' | 'key' | 'repeat' | 'gem';
@@ -22,13 +22,13 @@ export type Service = {
   description: string;
   /** "Good for" pills on the services page. */
   goodFor: readonly string[];
-  /** Sub-label on the quote form's service option. */
+  /** A few words that sum the service up (shown in the Command Center). */
   quoteHint: string;
   icon: ServiceIcon;
   ground: ServiceGround;
   /** NEEDED: what is included, in Linda's words. */
   inclusions: Unconfirmed<readonly string[]>;
-  /** NEEDED: pricing, set by Linda. */
+  /** Not shown on the site: Linda prices every home in person after a walkthrough. Kept for Linda's records. */
   pricing: Unconfirmed<string>;
   /** Audit-mode label for the inclusions placeholder (the prototype words it per service). */
   inclusionsPlaceholder: string;

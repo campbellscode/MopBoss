@@ -50,7 +50,7 @@ function urlProblem(value: string | undefined, env: DeployEnv | null): string | 
 const parseEnv = (value: string | undefined): DeployEnv | null =>
   (DEPLOY_ENVS as readonly string[]).includes(value ?? '') ? (value as DeployEnv) : null;
 
-/** What the quote form does with these settings. Missing or unsafe settings fail closed. */
+/** What the contact form does with these settings. Missing or unsafe settings fail closed. */
 export function resolveDeployment(e: Env): Deployment {
   const env = parseEnv(e.NEXT_PUBLIC_DEPLOY_ENV);
   const quoteMode = e.NEXT_PUBLIC_QUOTE_MODE?.trim() || 'live';

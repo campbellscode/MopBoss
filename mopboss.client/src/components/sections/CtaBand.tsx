@@ -84,7 +84,7 @@ export async function CtaBand({ heading, body, variant = 'page' }: Props) {
         <div className={styles.actions}>
           <Magnetic sparkles="band">
             <BossLink
-              href={nav.quote.href}
+              href={nav.contact.href}
               variant="ink"
               size={isHome ? 'xl' : 'lg'}
               className={styles.cta}

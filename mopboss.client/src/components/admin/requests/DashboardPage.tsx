@@ -7,10 +7,10 @@ import { AdminShell } from '../AdminShell';
 import { Icon } from '../icons';
 import { useSession } from '../session';
 import { Notice, cx, s, when } from '../ui';
-import { AlertChip, StatusChip, endOfToday } from './shared';
+import { AlertChip, OPEN, StatusChip, endOfToday, type Status } from './shared';
 
 type Dashboard = {
-  open: Record<'New' | 'Contacted' | 'Quoted' | 'Scheduled', number>;
+  open: Partial<Record<Status, number>>;
   completedLast30Days: number;
   completedTotal: number;
   newCount: number;
@@ -20,6 +20,13 @@ type Dashboard = {
     name: string;
     dueAt: string;
     lastFollowUp: string | null;
+  }>;
+  upcoming: Array<{
+    reference: string;
+    name: string;
+    kind: 'walkthrough' | 'cleaning';
+    at: string;
+    address: string | null;
   }>;
   alerts: Record<'sent' | 'pending' | 'failed' | 'handled', number>;
   alertsNeedingAttention: string[];
@@ -66,7 +73,7 @@ function DashboardContent() {
         </div>
         <div className={cx(s.row, s.wrap)}>
           <Link className={s.btn} href="/admin/requests">
-            <Icon name="inbox" size={18} /> All requests
+            <Icon name="inbox" size={18} /> All inquiries
           </Link>
           <a className={cx(s.btn, s.primary)} href="/" target="_blank" rel="noopener">
             <Icon name="ext" size={18} /> View website
@@ -83,13 +90,19 @@ function DashboardContent() {
 function Body({ data }: { data: Dashboard }) {
   const failed = data.alerts.failed;
   const due = data.followUpsDue;
+  const PIPE_LABEL: Record<string, string> = {
+    New: 'Waiting for a reply',
+    Contacted: 'Next: arrange a walkthrough',
+    WalkthroughScheduled: 'Walkthroughs booked',
+    WalkthroughCompleted: 'Next: give your quote',
+    Quoted: 'Waiting for a yes',
+    Scheduled: 'Cleanings booked',
+  };
   const pipe: Array<[string, number, string]> = [
-    ['New', data.open.New, 'New requests'],
-    ['Contacted', data.open.Contacted, 'Awaiting follow-up'],
-    ['Quoted', data.open.Quoted, 'Price sent'],
-    ['Scheduled', data.open.Scheduled, 'Booked jobs'],
+    ...OPEN.map((st): [string, number, string] => [st, data.open[st] ?? 0, PIPE_LABEL[st]]),
     ['Completed', data.completedLast30Days, 'Done in the last 30 days'],
   ];
+  const upcoming = data.upcoming ?? [];
   return (
     <div className={cx(s.grid, s.gMain)}>
       <div className={s.stack} style={{ ['--gap' as string]: '14px' }}>
@@ -101,7 +114,7 @@ function Body({ data }: { data: Dashboard }) {
             <TodayLink
               href="/admin/requests?status=New"
               count={data.newCount}
-              title={data.newCount === 1 ? 'New quote request' : 'New quote requests'}
+              title={data.newCount === 1 ? 'New customer inquiry' : 'New customer inquiries'}
               detail={
                 data.oldestNewAt
                   ? `The oldest came in ${when(data.oldestNewAt).toLowerCase()}.`
@@ -128,15 +141,48 @@ function Body({ data }: { data: Dashboard }) {
             <TodayLink
               href="/admin/alerts"
               count={failed}
-              title={failed === 1 ? 'Request not emailed to you' : 'Requests not emailed to you'}
+              title={failed === 1 ? 'Inquiry not emailed to you' : 'Inquiries not emailed to you'}
               detail={failed ? 'They are safe here. Open them to reply.' : 'All caught up.'}
             />
           </div>
         </section>
 
+        <section className={cx(s.card, s.pad)} aria-labelledby="up-h">
+          <div className={s.cardHead}>
+            <h2 id="up-h">Coming up</h2>
+          </div>
+          {upcoming.length ? (
+            <ul className={s.feed}>
+              {upcoming.map((v) => (
+                <li key={`${v.reference}-${v.kind}`}>
+                  <span className={s.feedDot}>
+                    <Icon name={v.kind === 'walkthrough' ? 'eye' : 'clock'} size={17} />
+                  </span>
+                  <div className={s.grow}>
+                    <Link
+                      href={`/admin/requests/${v.reference}`}
+                      style={{ color: 'var(--ink)', textDecoration: 'none' }}
+                    >
+                      {v.kind === 'walkthrough' ? 'Walkthrough' : 'Cleaning'} with {v.name}
+                    </Link>
+                    <div className={cx(s.tiny, s.muted)}>
+                      {when(v.at)}
+                      {v.address ? ` · ${v.address}` : ''}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={cx(s.small, s.muted)}>
+              No walkthroughs or cleanings in the next two weeks.
+            </p>
+          )}
+        </section>
+
         <section aria-labelledby="pipe-h">
           <div className={s.cardHead} style={{ margin: '6px 0 10px' }}>
-            <h2 id="pipe-h">Your requests at a glance</h2>
+            <h2 id="pipe-h">Your inquiries at a glance</h2>
             <Link className={s.small} href="/admin/requests">
               See all
             </Link>
@@ -177,7 +223,7 @@ function Body({ data }: { data: Dashboard }) {
             </ul>
           ) : (
             <p className={cx(s.small, s.muted)}>
-              No requests yet. They&apos;ll appear here as soon as customers send them.
+              No inquiries yet. They&apos;ll appear here as soon as customers get in touch.
             </p>
           )}
         </section>
@@ -191,11 +237,11 @@ function Body({ data }: { data: Dashboard }) {
           <div className={s.quick}>
             <Link href="/admin/requests">
               <Icon name="inbox" size={22} />
-              Find a request
+              Find an inquiry
             </Link>
             <Link href="/admin/alerts">
               <Icon name="bell" size={22} />
-              Request alerts
+              Inquiry alerts
             </Link>
             <Link href="/admin/account">
               <Icon name="shield" size={22} />
@@ -208,7 +254,7 @@ function Body({ data }: { data: Dashboard }) {
 
         <section className={cx(s.card, s.pad)} aria-labelledby="em-h">
           <div className={s.cardHead}>
-            <h2 id="em-h">Request alerts</h2>
+            <h2 id="em-h">Inquiry alerts</h2>
             <Link className={s.small} href="/admin/alerts">
               Details
             </Link>
@@ -222,7 +268,7 @@ function Body({ data }: { data: Dashboard }) {
             ))}
           </div>
           <p className={cx(s.tiny, s.muted)} style={{ marginTop: 10 }}>
-            Every request is saved the moment it&apos;s sent, even when an email can&apos;t go out.
+            Every inquiry is saved the moment it&apos;s sent, even when an email can&apos;t go out.
           </p>
         </section>
       </div>

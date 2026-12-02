@@ -23,7 +23,7 @@ None of them can be closed in code.
 | 7 | **Monitoring/alerting** on `/health/ready` and on notification failures | §11 |
 | 8 | **Privacy decisions**: retention period, privacy note on the form, privacy policy (legal advice) | §13. A privacy policy has not been written and must not be invented |
 | 9 | **Content**: the 28 items in [`CONTENT_NEEDED.md`](CONTENT_NEEDED.md), including the form's privacy note | Linda |
-| 10 | **Copy approval**: new confirmation and error wording (marked "NEW COPY" in `src/content/quote.ts`) plus draft marketing copy | Linda |
+| 10 | **Copy approval**: new confirmation and error wording (marked "NEW COPY" in `src/content/contact.ts` and `src/content/pages.ts`) plus draft marketing copy | Linda |
 | 11 | **Manual verification** on real devices and assistive technology (§15) | Owner / tester |
 | 12 | **End-to-end check on MB-Dev**: a real request through the deployed API reaches a test inbox | After 3–5, before production |
 | 13 | **Phase 4 Command Center**: five migrations to apply, production secrets (Data Protection certificate, site refresh secret), persistent photo storage in the coordinated backup, `/media` proxy route, Linda's account, retention periods, real-device checks | [`docs/PHASE4_IMPLEMENTATION.md` §14](docs/PHASE4_IMPLEMENTATION.md#14-remaining-launch-blockers) |
@@ -34,7 +34,7 @@ None of them can be closed in code.
 Browser ──HTTPS──▶ Website (Next.js 16, prerendered pages, `next start`)
    │                  sets CSP and security headers; no cookies, no analytics
    │
-   └──HTTPS POST /api/quote (Idempotency-Key) ──▶ MopBoss.Server (ASP.NET Core 10)
+   └──HTTPS POST /api/inquiries (Idempotency-Key) ──▶ MopBoss.Server (ASP.NET Core 10)
                                                     │ validate → one transaction:
                                                     │   QuoteRequests + NotificationOutbox
                                                     │ 202 + reference (MB-XXXXXX)
@@ -263,7 +263,7 @@ Required before the first production migration and ongoing:
 | API up | `GET /health/live` → `Healthy` | Not 200 |
 | Database, schema and email queue | `GET /health/ready` → `Healthy` / `Degraded` / `Unhealthy` | `Unhealthy` (HTTP 503: database down, or migrations not exactly those this build expects), or `Degraded` (any `Failed` notification not yet resolved, however old, or one due for over 30 minutes) |
 | Permanent failure | Log at Error: "Notification for quote {Reference} FAILED permanently…" | Any occurrence |
-| Unresolved failures | Log at Error at start-up and every `Notifications__FailureReminderMinutes` (60): "ACTION NEEDED: {Count} quote request(s) were never emailed to Linda: {References}…" | Any occurrence. It stops only when each row is retried successfully or marked handled (§12) |
+| Unresolved failures | Log at Error at start-up and every `Notifications__FailureReminderMinutes` (60): "ACTION NEEDED: {Count} customer inquiry(ies) were never emailed to Linda: {References}…" | Any occurrence. It stops only when each row is retried successfully or marked handled (§12) |
 | Retries | Log at Warning: "…failed (attempt n of 8)…" | Sustained for over 30 minutes |
 | Worker problems | Log at Error: "Notification worker cycle failed" | Repeated |
 
@@ -298,9 +298,13 @@ Phase 4's retention policy (requests, audit log, sessions, drafts, photos) and t
 that carries it out (`database/retention.sql`) are in
 [`docs/PHASE4_IMPLEMENTATION.md` §11](docs/PHASE4_IMPLEMENTATION.md#11-data-retention).
 
-**Collected** through the quote form: name; phone and/or email; optional ZIP and free-text
-notes (which may contain anything a customer chooses to write, e.g. access details); service,
-property type, size and frequency. Also a honeypot field (bots only) and the browser's clock
+**Collected** through the contact form: name; preferred contact method (call, text or
+email) and the matching phone number or email address (the other is optional); city or ZIP
+code; the service they are interested in (or "Other / Not sure"); and a free-text message
+(which may contain anything a customer chooses to write). No street address, home size or
+price is collected online: Linda records the address, walkthrough notes and her quote in the
+Command Center only after speaking with the customer. Inquiries from the earlier quote form
+keep their original property type, size and frequency. Also a honeypot field (bots only) and the browser's clock
 (not stored). The visitor's IP address is used **in memory** for rate limiting and is not
 stored by the application; hosting and proxy logs may still record it.
 
@@ -317,7 +321,7 @@ URL; HSTS on both); API to SQL Server encrypted (required in production); API to
 (required in production).
 
 **Decisions needed from the owner, with legal advice where appropriate:**
-- [ ] Retention period for quote requests (e.g. delete Completed/Cancelled after N months) and
+- [ ] Retention period for customer inquiries (e.g. delete Completed/Cancelled after N months) and
       who carries out deletion (the runtime identity deliberately cannot delete).
 - [ ] How long Linda keeps request emails, and the SMTP provider's log retention.
 - [ ] Backup retention consistent with the above.
@@ -383,7 +387,7 @@ least-privilege template, migration guard and preflight, and body limits through
 Kestrel); Playwright 47 passed and 4 intentionally skipped across three engines. The guarded
 migration runner was also run by hand against a throwaway local SQL Server container
 (apply, rerun, and refusal on the wrong database). Lighthouse mobile at the end of Phase 3
-on a local production build: 100 / 100 / 100 / 100 on `/` and `/quote` (not re-run; the
+on a local production build: 100 / 100 / 100 / 100 on `/` and the former `/quote` page (not re-run; the
 only visual change since is the 12px cap on the magnetic CTA). Playwright's WebKit is not
 iPhone Safari.
 

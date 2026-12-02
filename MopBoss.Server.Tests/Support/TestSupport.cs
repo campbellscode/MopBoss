@@ -43,41 +43,42 @@ public class MutableClock(DateTimeOffset start) : TimeProvider
 
 public static class Payloads
 {
-    /// <summary>The same shape the website's submit adapter sends.</summary>
+    /// <summary>The same shape the website's contact form sends.</summary>
     public static object Valid(
         string name = "Dana Smith",
         string? phone = "(513) 555-0100",
         string? email = null,
-        string? zip = "45202",
+        string location = "Cincinnati 45202",
         string website = "",
-        string service = "Deep Cleaning",
-        string notes = "Two cats.",
-        string? serviceKey = "deep") => new
+        string? service = "Deep Cleaning",
+        string message = "Three bedrooms and two cats. Mornings work best.",
+        string serviceKey = "deep",
+        string preferredContact = "Call") => new
         {
-            service,
+            name,
+            email,
+            phone,
+            preferredContact,
+            location,
             serviceKey,
-            property = "House",
-            bedrooms = 2,
-            bathrooms = 1,
-            squareFeet = "1,000 to 2,000",
-            frequency = "Weekly",
-            contact = new { name, phone, email, zip },
-            notes,
+            service,
+            message,
             website,
             submittedAt = "2026-11-27T12:00:00.000Z",
         };
 
-    public static Quotes.QuoteRequestDto Dto(string name = "Dana Smith", int bedrooms = 2) => new()
+    public static Quotes.InquiryDto Dto(string name = "Dana Smith", string message = "Three bedrooms and two cats.", string preferredContact = "Call") => new()
     {
+        Name = name,
+        Phone = "(513) 555-0100",
+        PreferredContact = preferredContact,
+        Location = "Cincinnati 45202",
+        ServiceKey = "deep",
         Service = "Deep Cleaning",
-        Property = "House",
-        Bedrooms = bedrooms,
-        Bathrooms = 1,
-        SquareFeet = "1,000 to 2,000",
-        Frequency = "Weekly",
-        Contact = new Quotes.ContactDto { Name = name, Phone = "(513) 555-0100" },
+        Message = message,
     };
 
+    /// <summary>An inquiry as the contact form stores it.</summary>
     public static QuoteRequest Quote(string reference = "MB-TEST01") => new()
     {
         Id = Guid.NewGuid(),
@@ -86,14 +87,32 @@ public static class Payloads
         UpdatedAtUtc = new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero),
         PayloadHash = new string('0', 64),
         Service = "Deep Cleaning",
+        ServiceKey = "deep",
+        Name = "Dana Smith",
+        Phone = "(513) 555-0100",
+        Email = "dana@example.com",
+        PreferredContact = "Call",
+        Location = "Cincinnati 45202",
+        Notes = "Three bedrooms and two cats.",
+    };
+
+    /// <summary>An inquiry from the earlier quote form, before contact-first.</summary>
+    public static QuoteRequest LegacyQuote(string reference = "MB-LEGACY") => new()
+    {
+        Id = Guid.NewGuid(),
+        Reference = reference,
+        CreatedAtUtc = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero),
+        UpdatedAtUtc = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero),
+        PayloadHash = new string('1', 64),
+        Service = "Deep Cleaning",
         Property = "House",
         Bedrooms = 2,
         Bathrooms = 1,
         SquareFeet = "1,000 to 2,000",
         Frequency = "Weekly",
-        Name = "Dana Smith",
-        Phone = "(513) 555-0100",
-        Email = "dana@example.com",
+        Name = "Lee Legacy",
+        Phone = "(513) 555-0199",
+        Zip = "45202",
     };
 }
 

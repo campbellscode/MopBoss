@@ -987,3 +987,166 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] DROP CONSTRAINT [CK_QuoteRequests_Status];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    DECLARE @var4 nvarchar(max);
+    SELECT @var4 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[QuoteRequests]') AND [c].[name] = N'SquareFeet');
+    IF @var4 IS NOT NULL EXEC(N'ALTER TABLE [QuoteRequests] DROP CONSTRAINT ' + @var4 + ';');
+    ALTER TABLE [QuoteRequests] ALTER COLUMN [SquareFeet] nvarchar(100) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    DECLARE @var5 nvarchar(max);
+    SELECT @var5 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[QuoteRequests]') AND [c].[name] = N'Property');
+    IF @var5 IS NOT NULL EXEC(N'ALTER TABLE [QuoteRequests] DROP CONSTRAINT ' + @var5 + ';');
+    ALTER TABLE [QuoteRequests] ALTER COLUMN [Property] nvarchar(100) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    DECLARE @var6 nvarchar(max);
+    SELECT @var6 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[QuoteRequests]') AND [c].[name] = N'Frequency');
+    IF @var6 IS NOT NULL EXEC(N'ALTER TABLE [QuoteRequests] DROP CONSTRAINT ' + @var6 + ';');
+    ALTER TABLE [QuoteRequests] ALTER COLUMN [Frequency] nvarchar(100) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    DECLARE @var7 nvarchar(max);
+    SELECT @var7 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[QuoteRequests]') AND [c].[name] = N'Bedrooms');
+    IF @var7 IS NOT NULL EXEC(N'ALTER TABLE [QuoteRequests] DROP CONSTRAINT ' + @var7 + ';');
+    ALTER TABLE [QuoteRequests] ALTER COLUMN [Bedrooms] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    DECLARE @var8 nvarchar(max);
+    SELECT @var8 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[QuoteRequests]') AND [c].[name] = N'Bathrooms');
+    IF @var8 IS NOT NULL EXEC(N'ALTER TABLE [QuoteRequests] DROP CONSTRAINT ' + @var8 + ';');
+    ALTER TABLE [QuoteRequests] ALTER COLUMN [Bathrooms] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [AppointmentDetails] nvarchar(500) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [InspectionNotes] nvarchar(2000) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [Location] nvarchar(100) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [PreferredContact] varchar(10) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [PropertyAddress] nvarchar(300) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    ALTER TABLE [QuoteRequests] ADD [WalkthroughAtUtc] datetimeoffset NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    EXEC(N'CREATE INDEX [IX_QuoteRequests_WalkthroughAtUtc] ON [QuoteRequests] ([WalkthroughAtUtc]) WHERE [WalkthroughAtUtc] IS NOT NULL');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [QuoteRequests] ADD CONSTRAINT [CK_QuoteRequests_PreferredContact] CHECK ([PreferredContact] IS NULL OR [PreferredContact] IN (''Call'',''Text'',''Email''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [QuoteRequests] ADD CONSTRAINT [CK_QuoteRequests_Status] CHECK ([Status] IN (''New'',''Contacted'',''WalkthroughScheduled'',''WalkthroughCompleted'',''Quoted'',''Scheduled'',''Completed'',''Cancelled''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202225343_ContactFirstInquiries'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261202225343_ContactFirstInquiries', N'10.0.15');
+END;
+
+COMMIT;
+GO
+

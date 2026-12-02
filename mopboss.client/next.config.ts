@@ -21,6 +21,13 @@ const nextConfig: NextConfig = {
     if (process.env.NODE_ENV !== 'production') return admin;
     return [{ source: '/:path*', headers: securityHeaders(process.env) }, ...admin];
   },
+  async redirects() {
+    // The online quote form became a contact page: old links and bookmarks still work.
+    return [
+      { source: '/quote', destination: '/contact', permanent: true },
+      { source: '/quote/:path*', destination: '/contact', permanent: true },
+    ];
+  },
   async rewrites() {
     // Same-origin /api for the Command Center (see apiRoutingProblems in deployGuard.ts).
     return apiRewrites(process.env);

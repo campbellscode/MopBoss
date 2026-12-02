@@ -574,10 +574,14 @@ namespace MopBoss.Server.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<int>("Bathrooms")
+                    b.Property<string>("AppointmentDetails")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("Bathrooms")
                         .HasColumnType("int");
 
-                    b.Property<int>("Bedrooms")
+                    b.Property<int?>("Bedrooms")
                         .HasColumnType("int");
 
                     b.Property<string>("CancelReason")
@@ -595,7 +599,14 @@ namespace MopBoss.Server.Data.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("Frequency")
-                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("InspectionNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Location")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
@@ -619,10 +630,18 @@ namespace MopBoss.Server.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<string>("PreferredContact")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
                     b.Property<string>("Property")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PropertyAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<decimal?>("QuotedPrice")
                         .HasPrecision(10, 2)
@@ -654,7 +673,6 @@ namespace MopBoss.Server.Data.Migrations
                         .HasColumnType("varchar(40)");
 
                     b.Property<string>("SquareFeet")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
@@ -665,6 +683,9 @@ namespace MopBoss.Server.Data.Migrations
                         .HasColumnType("varchar(20)");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("WalkthroughAtUtc")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("Zip")
@@ -681,6 +702,9 @@ namespace MopBoss.Server.Data.Migrations
                     b.HasIndex("Reference")
                         .IsUnique();
 
+                    b.HasIndex("WalkthroughAtUtc")
+                        .HasFilter("[WalkthroughAtUtc] IS NOT NULL");
+
                     b.HasIndex("PayloadHash", "CreatedAtUtc");
 
                     b.HasIndex("Status", "CreatedAtUtc");
@@ -693,7 +717,9 @@ namespace MopBoss.Server.Data.Migrations
 
                             t.HasCheckConstraint("CK_QuoteRequests_ContactRoute", "[Phone] IS NOT NULL OR [Email] IS NOT NULL");
 
-                            t.HasCheckConstraint("CK_QuoteRequests_Status", "[Status] IN ('New','Contacted','Quoted','Scheduled','Completed','Cancelled')");
+                            t.HasCheckConstraint("CK_QuoteRequests_PreferredContact", "[PreferredContact] IS NULL OR [PreferredContact] IN ('Call','Text','Email')");
+
+                            t.HasCheckConstraint("CK_QuoteRequests_Status", "[Status] IN ('New','Contacted','WalkthroughScheduled','WalkthroughCompleted','Quoted','Scheduled','Completed','Cancelled')");
                         });
                 });
 

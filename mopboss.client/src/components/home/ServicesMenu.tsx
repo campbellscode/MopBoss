@@ -46,7 +46,7 @@ export async function ServicesMenu() {
 
         <div className={`rv ${styles.foot} ${shared.desktopOnly}`}>
           <p>{copy.footer}</p>
-          <GhostLink href={nav.quote.href} size="tall">
+          <GhostLink href={nav.contact.href} size="tall">
             {copy.footerCta}
           </GhostLink>
         </div>
@@ -61,7 +61,7 @@ export async function ServicesMenu() {
         {services.map((service, i) => (
           <Link
             key={service.slug}
-            href={nav.quote.href}
+            href={nav.contact.href}
             className={`${styles.card} ${i === 2 ? styles.cardPink : ''}`}
             aria-label={`${service.name}: ${copy.cardCta}`}
           >

@@ -3,7 +3,7 @@ import { site } from '@/content/site';
 import styles from './Announcement.module.css';
 
 const LINKS = {
-  quote: ['/quote', 'Get a quote'],
+  quote: ['/contact', 'Get in Touch'],
   services: ['/services', 'See services'],
 } as const;
 

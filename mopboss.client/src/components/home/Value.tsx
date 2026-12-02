@@ -25,7 +25,7 @@ export async function Value() {
       </div>
       <div className={`container ${styles.pointsWrap}`}>
         <ol className={`rv ${styles.points}`}>
-          {value.points.map((point, i) => (
+          {value.highlights.map((point, i) => (
             <li key={point.title} className={styles.point}>
               <span className={`accent ${styles.num}`} aria-hidden="true">
                 {i + 1}

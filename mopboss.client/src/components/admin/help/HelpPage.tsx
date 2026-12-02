@@ -20,28 +20,29 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'new-request',
     icon: 'inbox',
-    title: 'Look at a new quote request',
+    title: 'Look at a new customer inquiry',
     steps: [
-      'Open Requests. New ones are at the top, marked New.',
-      'Tap a request to see what they asked for, their message and how to reach them.',
-      'Use the Call, Text or Email buttons to get in touch.',
+      'Open Inquiries. New ones are at the top, marked New inquiry.',
+      'Tap an inquiry to see their message, where they are and how they prefer to be contacted.',
+      'Use the Call, Text or Email buttons to get in touch, then log it in the Contact log.',
       'Add a private note if you want to remember something. Customers never see notes.',
     ],
-    tip: 'The Home screen shows how many new requests are waiting and which follow-ups are due today.',
-    link: ['/admin/requests', 'Open Requests'],
+    tip: 'The Home screen shows how many new inquiries are waiting, which follow-ups are due today and your upcoming walkthroughs and cleanings.',
+    link: ['/admin/requests', 'Open Inquiries'],
   },
   {
     id: 'status',
     icon: 'check',
-    title: "Change a request's status",
+    title: 'Move an inquiry along: walkthrough, quote, cleaning',
     steps: [
-      'Open the request.',
-      'Under "Where this request stands", tap the step it has reached: Contacted, Quoted, Scheduled or Completed.',
-      'Confirm. For Quoted you can add the price you sent; for Scheduled, the date and time.',
-      'If the job isn\'t going ahead, tap "Cancel request" and say why. You can reopen it later.',
+      'Open the inquiry.',
+      'Under "Where this inquiry stands", tap the step it has reached: Contacted, Walkthrough set, Walked through, Quoted, Cleaning set or Done.',
+      'Confirm. For a walkthrough or cleaning you can add the date and time; for Quoted, the price you gave after the walkthrough.',
+      'Use Job details for the address, walkthrough notes and appointment details once the customer has shared them.',
+      'If it isn\'t going ahead, tap "Close or cancel" and say why. You can reopen it later.',
     ],
-    tip: "Every change is kept in the request's History, with who made it and when.",
-    link: ['/admin/requests', 'Open Requests'],
+    tip: "Every change is kept in the inquiry's History, with who made it and when. The website never shows prices.",
+    link: ['/admin/requests', 'Open Inquiries'],
   },
   {
     id: 'phone',
@@ -61,11 +62,11 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'Add or stop offering a service',
     steps: [
       'Open Services.',
-      'To add one, tap "New service", fill in the name, a short description and the quote form hint, then Done.',
-      'To stop offering one, tap Edit and switch off "Offer this service". It disappears from your website and the quote form.',
+      'To add one, tap "New service", fill in the name, a short description and a short hint, then Done.',
+      'To stop offering one, tap Edit and switch off "Offer this service". It disappears from your website and the contact form.',
       'Use the arrows to change the order, then Publish.',
     ],
-    tip: 'Past requests keep the service name they were sent with, even if you rename or switch it off later.',
+    tip: 'Past inquiries keep the service name they were sent with, even if you rename or switch it off later.',
     link: ['/admin/services', 'Open Services'],
   },
   {
@@ -122,14 +123,14 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'alert',
     icon: 'bell',
-    title: "Fix a request email that didn't send",
+    title: "Fix an inquiry email that didn't send",
     steps: [
-      'Open Request alerts. Anything that couldn\'t be emailed to you is listed under "Needs you".',
-      "Open the request. The customer's details are safe there, so you can reply to them right away.",
+      'Open Inquiry alerts. Anything that couldn\'t be emailed to you is listed under "Needs you".',
+      "Open the inquiry. The customer's details are safe there, so you can reply to them right away.",
       'Tap "Try sending again", or, if you\'ve already dealt with it, "I handled it another way".',
     ],
     tip: 'If emails keep failing, ask whoever looks after your website to check the email settings.',
-    link: ['/admin/alerts', 'Open Request alerts'],
+    link: ['/admin/alerts', 'Open Inquiry alerts'],
   },
   {
     id: 'password',
@@ -203,7 +204,7 @@ export function HelpPage() {
       </div>
       <p className={cx(s.small, s.muted)} style={{ marginTop: 16 }}>
         Stuck, or something looks wrong? Ask whoever looks after your website. Your customers&apos;
-        requests are always saved, even when an email can&apos;t be sent.
+        inquiries are always saved, even when an email can&apos;t be sent.
       </p>
     </AdminShell>
   );

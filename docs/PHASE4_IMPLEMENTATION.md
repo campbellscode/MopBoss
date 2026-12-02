@@ -114,7 +114,7 @@ Stale changes are refused; every action is in the activity log.
 
 ## 4. Database changes
 
-Five migrations, all additive, tested against disposable SQL Server containers only:
+Migrations, all additive, tested against disposable SQL Server containers only:
 
 | Migration | Adds |
 | --- | --- |
@@ -123,6 +123,7 @@ Five migrations, all additive, tested against disposable SQL Server containers o
 | `WebsiteContent` | `ContentRevisions` (Draft/Published/Superseded/Discarded, one draft and one published per area by filtered unique index) |
 | `ServiceKeys` | `QuoteRequests.ServiceKey` and a backfill for the five built-in services |
 | `MediaLibrary` | `MediaAssets` |
+| `ContactFirstInquiries` | Contact-first inquiries in the same `QuoteRequests` table (no rename, no data change): `PreferredContact` (Call/Text/Email, check constraint), `Location`, `WalkthroughAtUtc` (filtered index), `PropertyAddress`, `InspectionNotes`, `AppointmentDetails`; the earlier quote form's `Property`, `Bedrooms`, `Bathrooms`, `SquareFeet` and `Frequency` become nullable and keep their values; the status check adds `WalkthroughScheduled` and `WalkthroughCompleted` |
 
 - `database/MopBoss.migrations.idempotent.sql` is regenerated and is what an operator runs
   with `database/Invoke-MopBossMigration.ps1` (guarded, migration identity only, never the
@@ -198,11 +199,19 @@ old copy while it refreshed. Outages are covered by the snapshot instead (below)
 | Search metadata | Titles and descriptions come from the published Search & sharing document and refresh with it | Unit tests |
 | Private content | Admin pages and API answers are `no-store`/`noindex`; the public content endpoint returns only Published documents | API tests |
 
-**Services and the quote form.** The form shows the published services (stable ids). The
+**Services and the contact form.** The form shows the published services (stable ids) plus
+"Other / Not sure" (reserved id `not-sure`, which a published service can never use). The
 API checks every submission against what is published *now*: a service switched off after
-the page loaded gets `409 service-unavailable` with the current list, and the form takes
-the visitor back to step 1 with everything else kept. Requests store the service id and its
+the page loaded gets `409 service-unavailable` with the current list, and the form asks the
+visitor to choose again with everything else kept. Inquiries store the service id and its
 name at the time, so renames never rewrite history.
+
+**Contact-first content.** Fields whose wording promised online quotes moved to new paths
+(`home.hero.intro`, `home.value.highlights`, `home.process`, `home.cta.lead`, `seo.contact`).
+Edits saved under the old paths stay in the revision history but are no longer applied by
+the site or loaded by the editor, so retired quote wording cannot reappear; every other
+field keeps its path and Linda's edits. `seo.home.description` and `seo.services.description`
+keep their paths: if they were edited before this change, review them in Search & sharing.
 
 ## 7. Backup and recovery
 
@@ -344,7 +353,7 @@ operator identity only; the periods are defaults for the owner to confirm):
 
 | Data | Personal data | Kept |
 | --- | --- | --- |
-| Quote requests, their history and notes | Customer name, phone, email, ZIP, message | Open: indefinitely. Completed/Cancelled: 3 years after the last change. A customer may ask to be deleted sooner (`delete-one`) |
+| Customer inquiries, their history and notes | Customer name, phone, email, preferred contact method, city or ZIP, message; after contact: property address, walkthrough notes, quote, appointment details | Open: indefinitely. Completed/Cancelled: 3 years after the last change. A customer may ask to be deleted sooner (`delete-one`) |
 | Notification outbox, idempotency keys | Linked to the request | Deleted with the request |
 | Audit log | Truncated admin network (/24, /48); photo file names; requests only by MB- reference (never customer details) | 13 months |
 | Admin sessions | Device description, truncated network | 90 days after ending |
@@ -411,6 +420,14 @@ and the "can't reach the Command Center" state.
 
 Not yet done: real iPhone/Safari devices, screen readers, Lighthouse on the deployed site,
 and an end-to-end run against MB-Dev (needs the migrations approved and applied).
+
+**Contact-first update (2026-12-02).** API **246 passed** (including the
+`ContactFirstInquiries` migration on disposable SQL Server containers and earlier-form
+records), website unit tests **108 passed**, Playwright **53 passed**, 4 skipped by design,
+0 failed; TypeScript, ESLint, Prettier and `dotnet format` clean. Checked with the API and
+dev server running locally: `/contact` renders, `/quote` redirects (308) to `/contact`, and
+the admin pages load. The Command Center's inquiry screens and the live contact form need
+`ContactFirstInquiries` applied to MB-Dev first.
 
 ## 14. Remaining launch blockers
 

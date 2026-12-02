@@ -381,14 +381,14 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
     }
 
     [Fact]
-    public async Task Stores_the_quote_and_its_notification_in_one_transaction()
+    public async Task Stores_the_inquiry_and_its_notification_in_one_transaction()
     {
         var cs = await sql.NewMigratedDatabaseAsync();
         await using (var db = SqlServerFixture.Context(cs))
         {
-            // Bypass API validation: the database check constraint rejects 12 bedrooms.
+            // Bypass API validation: the database check constraint rejects an unknown contact method.
             await Assert.ThrowsAsync<DbUpdateException>(
-                () => Service(db).SubmitAsync(Payloads.Dto(bedrooms: 12), Guid.NewGuid(), CancellationToken.None));
+                () => Service(db).SubmitAsync(Payloads.Dto(preferredContact: "Fax"), Guid.NewGuid(), CancellationToken.None));
         }
 
         await using var check = SqlServerFixture.Context(cs);
@@ -595,13 +595,13 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
             b.UseSetting("Notifications:MaxDelaySeconds", "2");
         });
         using var client = factory.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/quote") { Content = JsonContent.Create(Payloads.Valid()) };
-        request.Headers.Add(QuotesController.IdempotencyHeader, Guid.NewGuid().ToString());
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/inquiries") { Content = JsonContent.Create(Payloads.Valid()) };
+        request.Headers.Add(InquiriesController.IdempotencyHeader, Guid.NewGuid().ToString());
 
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        var reference = (await response.Content.ReadFromJsonAsync<QuotesController.QuoteAccepted>())!.Reference;
+        var reference = (await response.Content.ReadFromJsonAsync<InquiriesController.InquiryAccepted>())!.Reference;
 
         var deadline = DateTime.UtcNow.AddSeconds(30);
         NotificationOutbox? row = null;
@@ -617,5 +617,6 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
         Assert.Equal(2, row.Attempts);
         var email = Assert.Single(smtp.Messages);
         Assert.Contains(reference, email.Subject);
+        Assert.StartsWith("[TEST] New Customer Inquiry ", email.Subject);
     }
 }

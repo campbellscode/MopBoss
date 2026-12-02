@@ -72,12 +72,12 @@ describe('rich text', () => {
 describe('applying published content', () => {
   it('changes only what was published and keeps everything else', () => {
     const site = applyDocuments(
-      doc({ 'home.hero.lead.mobile': 'New phone line', 'home.why.heading': 'Because *we* care.' }),
+      doc({ 'home.hero.intro.mobile': 'New phone line', 'home.why.heading': 'Because *we* care.' }),
     );
-    expect(site.home.hero.lead.mobile).toBe('New phone line');
-    expect(site.home.hero.lead.desktop).toBe(content.home.hero.lead.desktop);
+    expect(site.home.hero.intro.mobile).toBe('New phone line');
+    expect(site.home.hero.intro.desktop).toBe(content.home.hero.intro.desktop);
     expect(site.home.why.heading).toEqual(['Because ', { accent: 'we', tone: 'boss' }, ' care.']);
-    expect(content.home.hero.lead.mobile).not.toBe('New phone line'); // defaults never mutated
+    expect(content.home.hero.intro.mobile).not.toBe('New phone line'); // defaults never mutated
   });
 
   it('shows facts once set, hides them when cleared, and keeps page wording when emptied', () => {
@@ -85,12 +85,12 @@ describe('applying published content', () => {
       doc({
         'business.email': 'hello@example.com',
         'linda.note': '',
-        'home.hero.lead.desktop': '',
+        'home.hero.intro.desktop': '',
       }),
     );
     expect(site.business.email).toBe('hello@example.com');
     expect(site.linda.note).toBeNull();
-    expect(site.home.hero.lead.desktop).toBe(content.home.hero.lead.desktop);
+    expect(site.home.hero.intro.desktop).toBe(content.home.hero.intro.desktop);
   });
 
   it('updates every call link when the phone number changes', () => {

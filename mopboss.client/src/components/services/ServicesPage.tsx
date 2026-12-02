@@ -54,12 +54,11 @@ function ServiceSection({ service, index }: { service: Service; index: number })
               ))}
             </ul>
           ) : null}
-          {service.pricing ? <p className={styles.pricing}>{service.pricing}</p> : null}
-          {service.inclusions === null || service.pricing === null ? (
-            <PlaceholderRow service={service} />
-          ) : null}
-          <GhostLink href={nav.quote.href} className={styles.quoteLink}>
-            {servicesPage.quoteCta} <ArrowRight />
+          {/* Linda prices every home in person, so no prices are shown here. */}
+          <p className={styles.pricing}>{servicesPage.pricingNote}</p>
+          {service.inclusions === null ? <PlaceholderRow service={service} /> : null}
+          <GhostLink href={nav.contact.href} className={styles.quoteLink}>
+            {servicesPage.contactCta} <ArrowRight />
           </GhostLink>
         </div>
       </div>
@@ -68,13 +67,9 @@ function ServiceSection({ service, index }: { service: Service; index: number })
 }
 
 function PlaceholderRow({ service }: { service: Service }) {
-  const chips = [
-    service.inclusions === null ? service.inclusionsPlaceholder : null,
-    // The prototype's Specialty section has no pricing chip.
-    service.pricing === null && service.slug !== 'specialty'
-      ? servicesPage.pricingPlaceholder
-      : null,
-  ].filter((c): c is string => c !== null);
+  const chips = [service.inclusions === null ? service.inclusionsPlaceholder : null].filter(
+    (c): c is string => c !== null,
+  );
   if (chips.length === 0) return null;
   return (
     <div className={styles.chipRow}>
