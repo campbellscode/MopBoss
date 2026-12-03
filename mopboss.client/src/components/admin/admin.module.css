@@ -1147,13 +1147,19 @@ textarea.input {
 .todayZero {
   color: #77777e;
 }
+/* Columns are added only when each card gets at least 170px. Each card spans three shared
+   rows (subgrid), so the badges, numbers and labels line up and cards in a row match in height. */
 .pipe {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
   gap: 10px;
 }
 .pipe a {
-  display: block;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  min-width: 0;
   padding: 14px;
   border-radius: var(--r);
   background: #fff;
@@ -1167,6 +1173,27 @@ textarea.input {
 .pipe a:hover {
   transform: translateY(-2px);
   border-color: var(--ink);
+}
+/* Long status names wrap inside the card instead of running past its edge. */
+.pipe .chip {
+  justify-self: start;
+  align-self: start;
+  align-items: flex-start;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.3;
+  border-radius: 12px;
+}
+.pipe .dot::before {
+  flex: none;
+  margin-top: calc((1.3em - 8px) / 2); /* level with the first line */
+}
+/* Phones: two columns where each card still fits "Walkthrough" on a line, otherwise one. */
+@media (max-width: 600px) {
+  .pipe {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  }
 }
 .pipeN {
   font-family: var(--font-display);
@@ -1281,6 +1308,7 @@ textarea.input {
     no-repeat right 14px center;
   appearance: none;
   font-size: 15px;
+  max-width: 100%; /* a long option must not widen the page */
 }
 .rlist {
   list-style: none;
@@ -1306,6 +1334,9 @@ textarea.input {
 .rcard:hover {
   border-color: var(--ink);
   transform: translateY(-1px);
+}
+.rcard .chip {
+  align-self: start; /* its own height, not the height of a long wrapped name */
 }
 .who {
   font-weight: 600;
