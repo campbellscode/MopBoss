@@ -44,7 +44,7 @@
     <Hidden>false</Hidden>
     <RunOnlyIfIdle>false</RunOnlyIfIdle>
     <WakeToRun>false</WakeToRun>
-    <ExecutionTimeLimit>PT45M</ExecutionTimeLimit>
+    <ExecutionTimeLimit>PT35M</ExecutionTimeLimit>
     <Priority>7</Priority>
   </Settings>
   <Actions Context="Agent">

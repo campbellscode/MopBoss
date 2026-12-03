@@ -32,7 +32,7 @@ Import-Module (Join-Path $PSScriptRoot 'MopBossDev.psm1') -Force
 $config = Get-MbConfig -Root $Root
 
 if ($PSCmdlet.ParameterSetName -eq 'Bundle') {
-    $lock = Enter-MbLock $config
+    try { $lock = Enter-MbLock $config } catch { Write-MbLog $_.Exception.Message 'FAIL'; exit 1 }
     try {
         Start-MbLog $config 'manual'
         $bundle = (Resolve-Path -LiteralPath $BundlePath).Path
@@ -88,7 +88,7 @@ try {
     $run = $null; $artifact = $null
     try { $run = Invoke-MbGitHub $config $token "actions/runs/$([int64]$candidate.payload.run_id)" } catch { }
     try { $artifact = Invoke-MbGitHub $config $token "actions/artifacts/$([int64]$candidate.payload.artifact_id)" } catch { }
-    $reason = Test-MbGitHubDeployment $config $candidate $run $artifact
+    $reason = Test-MbGitHubDeployment $config $candidate $run $artifact -Processed $processed
     if ($reason) { throw "Refused: $reason." }
     Write-MbLog "Deployment $deploymentId approved in run $($run.id) for commit $($candidate.sha) ($($candidate.payload.mode))."
 
@@ -124,8 +124,15 @@ try {
     Remove-Item -LiteralPath $download, $unpack -Recurse -Force -ErrorAction SilentlyContinue
     if ($ok) { exit 0 } else { exit 1 }
 } catch {
-    $message = $_.Exception.Message -replace '(?i)(bearer|token|password)\S*', '[redacted]'
+    $message = $_.Exception.Message -replace '(?i)(bearer\s+)\S+', '$1[redacted]' -replace '(gh[pousr]_|github_pat_)[A-Za-z0-9_]+', '[redacted]'
     Write-MbLog $message 'FAIL'
+    if (-not $deploymentId) {
+        # Before a deployment is picked (token, network, GitHub): keep one running error log, not a file per run.
+        try {
+            New-Item -ItemType Directory -Force -Path $config.Paths.DeployLogs | Out-Null
+            Add-Content -LiteralPath (Join-Path $config.Paths.DeployLogs 'agent-errors.log') -Encoding UTF8 -Value ('{0} FAIL {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message)
+        } catch { }
+    }
     if ($deploymentId -and $token) {
         try {
             Invoke-MbGitHub $config $token "deployments/$deploymentId/statuses" -Method POST -Body @{

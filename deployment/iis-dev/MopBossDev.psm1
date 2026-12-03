@@ -33,6 +33,14 @@ $script:Defaults = [ordered]@{
     # IIS on the VPS. 'Process' runs the API and website as plain processes; it exists only for
     # the isolated test harness and is never written by Install-MopBossDev.ps1.
     HostMode             = 'IIS'
+    # Time limits (seconds). Every wait in a deployment is bounded; the scheduled task adds an
+    # overall limit (ExecutionTimeLimit) on top.
+    HealthTimeoutSeconds      = 180   # after a switch: content refresh + all health checks share this budget
+    SchemaCheckTimeoutSeconds = 180   # dotnet MopBoss.Server.dll check-schema
+    AttestationTimeoutSeconds = 180   # gh attestation verify
+    StopTimeoutSeconds        = 60    # stopping or starting the website service
+    GitHubTimeoutSeconds      = 60    # each GitHub API call
+    DownloadTimeoutSeconds    = 600   # artifact download
 }
 
 function Get-MbConfig {
@@ -158,8 +166,9 @@ function Wait-MbHttp {
     param([Parameter(Mandatory)][string]$Url, [int[]]$Expect = @(200), [int]$TimeoutSec = 90, [hashtable]$Headers = @{})
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     do {
-        $r = Invoke-MbHttp -Url $Url -Headers $Headers -TimeoutSec 15
+        $r = Invoke-MbHttp -Url $Url -Headers $Headers -TimeoutSec ([Math]::Max(1, [Math]::Min(15, $TimeoutSec)))
         if ($Expect -contains $r.Status) { return $r }
+        if ((Get-Date).AddSeconds(2) -ge $deadline) { break }
         Start-Sleep -Seconds 2
     } while ((Get-Date) -lt $deadline)
     return $r
@@ -335,6 +344,41 @@ function Test-MbAccessGuard {
 
 # ---------------------------------------------------------------- database compatibility (never changes the database)
 
+function Invoke-MbNative {
+    <#
+      Runs a program with extra environment variables (never logged), captures stdout and stderr,
+      and kills its whole process tree if it has not finished within TimeoutSec.
+      Returns Code (-1 on timeout), TimedOut and Output (non-empty lines).
+    #>
+    param([Parameter(Mandatory)][string]$FilePath, [string[]]$Arguments = @(), [string]$WorkingDirectory,
+          [hashtable]$Environment = @{}, [Parameter(Mandatory)][int]$TimeoutSec)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $FilePath
+    $psi.Arguments = ($Arguments | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+    if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    foreach ($k in $Environment.Keys) {
+        if ($null -eq $Environment[$k]) { $psi.EnvironmentVariables.Remove($k) } else { $psi.EnvironmentVariables[$k] = [string]$Environment[$k] }
+    }
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $out = $p.StandardOutput.ReadToEndAsync()
+    $err = $p.StandardError.ReadToEndAsync()
+    $timedOut = -not $p.WaitForExit($TimeoutSec * 1000)
+    if ($timedOut) {
+        Start-Process -FilePath "$env:SystemRoot\System32\taskkill.exe" -ArgumentList "/PID $($p.Id) /T /F" -WindowStyle Hidden -Wait
+        $p.WaitForExit(10000) | Out-Null
+    } else { $p.WaitForExit() }   # also flushes the redirected streams
+    $text = ''
+    if ($out.Wait(5000)) { $text += $out.Result }
+    if ($err.Wait(5000)) { $text += "`n" + $err.Result }
+    $code = if ($timedOut) { -1 } else { $p.ExitCode }
+    $p.Dispose()
+    return [pscustomobject]@{ Code = $code; TimedOut = $timedOut; Output = @($text -split "`r?`n" | Where-Object { $_.Trim() }) }
+}
+
 function Invoke-MbSchemaCheck {
     <#
       Runs the release's own API build with the server's settings: `check-schema` succeeds only
@@ -348,17 +392,14 @@ function Invoke-MbSchemaCheck {
         Notifications__WorkerEnabled = 'false'
         ASPNETCORE_URLS              = $null
     }
-    $output = Invoke-MbWithEnvironment $vars {
-        Push-Location -LiteralPath $api
-        try { & $Config.DotNet (Join-Path $api 'MopBoss.Server.dll') check-schema 2>&1 | ForEach-Object { "$_" }; $script:LastCode = $LASTEXITCODE }
-        finally { Pop-Location }
-    }
-    $code = $script:LastCode
+    $r = Invoke-MbNative -FilePath $Config.DotNet -Arguments @((Join-Path $api 'MopBoss.Server.dll'), 'check-schema') -WorkingDirectory $api `
+        -Environment $vars -TimeoutSec $Config.SchemaCheckTimeoutSeconds
     # The command's own lines, and the startup validation summary (which never contains values).
-    foreach ($line in @($output)) {
+    foreach ($line in $r.Output) {
         if ($line -match 'migration|Schema|Database unavailable|configuration is invalid|^ - ') { Write-MbLog "  check-schema: $line" }
     }
-    return $code
+    if ($r.TimedOut) { Write-MbLog "check-schema did not finish within $($Config.SchemaCheckTimeoutSeconds) seconds and was stopped." 'FAIL' }
+    return $r.Code
 }
 
 function Invoke-MbWithEnvironment {
@@ -394,8 +435,23 @@ function Stop-MbProcessFile {
     if (-not (Test-Path -LiteralPath $PidFile)) { return }
     $procId = [int](Get-Content -LiteralPath $PidFile -Raw)
     $p = Get-Process -Id $procId -ErrorAction SilentlyContinue
-    if ($p) { Stop-Process -Id $procId -Force; $p.WaitForExit(30000) | Out-Null }
+    if ($p) {
+        Start-Process -FilePath "$env:SystemRoot\System32\taskkill.exe" -ArgumentList "/PID $procId /T /F" -WindowStyle Hidden -Wait
+        if (-not $p.WaitForExit(30000)) { throw "Process $procId did not exit within 30 seconds." }
+    }
     Remove-Item -LiteralPath $PidFile -Force
+}
+
+function Start-MbDetached {
+    <#
+      Process host mode only (test harness): starts a program through cmd.exe via ShellExecute, so
+      it inherits the current environment but none of this shell's handles (a redirected child
+      would otherwise keep the caller's output pipe open), with output appended to a log file.
+      Returns the cmd.exe process; Stop-MbProcessFile ends the whole tree.
+    #>
+    param([string]$Program, [string]$Argument, [string]$WorkingDirectory, [string]$Log)
+    $line = '/d /c ""{0}" {1} 1>>"{2}" 2>&1"' -f $Program, $Argument, $Log
+    return Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList $line -WorkingDirectory $WorkingDirectory -WindowStyle Hidden -PassThru
 }
 
 function Stop-MbApi {
@@ -416,10 +472,7 @@ function Start-MbApi {
             MOPBOSS_SETTINGS_FILE  = $Config.Paths.ApiSettings
             ASPNETCORE_URLS        = "http://127.0.0.1:$($Config.ApiPort)"
         }
-        $p = Invoke-MbWithEnvironment $vars {
-            Start-Process -FilePath $Config.DotNet -ArgumentList '"MopBoss.Server.dll"' -WorkingDirectory $Config.Paths.Api -PassThru -WindowStyle Hidden `
-                -RedirectStandardOutput (Join-Path $Config.Paths.ProcessLogs 'api.out.log') -RedirectStandardError (Join-Path $Config.Paths.ProcessLogs 'api.err.log')
-        }
+        $p = Invoke-MbWithEnvironment $vars { Start-MbDetached $Config.DotNet 'MopBoss.Server.dll' $Config.Paths.Api (Join-Path $Config.Paths.ProcessLogs 'api.log') }
         Set-Content -LiteralPath (Join-Path $Config.Paths.State 'process-api.pid') -Value $p.Id
         return
     }
@@ -431,7 +484,10 @@ function Stop-MbWeb {
     param([Parameter(Mandatory)]$Config)
     if ($Config.HostMode -eq 'Process') { Stop-MbProcessFile (Join-Path $Config.Paths.State 'process-web.pid'); return }
     $svc = Get-Service -Name $Config.WebService
-    if ($svc.Status -ne 'Stopped') { Stop-Service -Name $Config.WebService -Force; $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
+    if ($svc.Status -eq 'Stopped') { return }
+    if ($svc.Status -ne 'StopPending') { $svc.Stop() }
+    try { $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds($Config.StopTimeoutSeconds)) }
+    catch { throw "Service $($Config.WebService) did not stop within $($Config.StopTimeoutSeconds) seconds (WinSW ends node after 15 seconds; see logs\web)." }
 }
 
 function Start-MbWeb {
@@ -441,15 +497,14 @@ function Start-MbWeb {
         $vars = @{}
         $runtime = Read-MbRuntimeEnv $Config.Paths.WebRuntime
         foreach ($k in $runtime.Keys) { $vars[$k] = $runtime[$k] }
-        $p = Invoke-MbWithEnvironment $vars {
-            Start-Process -FilePath $Config.Node -ArgumentList 'server.js' -WorkingDirectory $Config.Paths.Web -PassThru -WindowStyle Hidden `
-                -RedirectStandardOutput (Join-Path $Config.Paths.ProcessLogs 'web.out.log') -RedirectStandardError (Join-Path $Config.Paths.ProcessLogs 'web.err.log')
-        }
+        $p = Invoke-MbWithEnvironment $vars { Start-MbDetached $Config.Node 'server.js' $Config.Paths.Web (Join-Path $Config.Paths.ProcessLogs 'web.log') }
         Set-Content -LiteralPath (Join-Path $Config.Paths.State 'process-web.pid') -Value $p.Id
         return
     }
-    Start-Service -Name $Config.WebService
-    (Get-Service -Name $Config.WebService).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+    $svc = Get-Service -Name $Config.WebService
+    if ($svc.Status -ne 'Running' -and $svc.Status -ne 'StartPending') { $svc.Start() }
+    try { $svc.WaitForStatus('Running', [TimeSpan]::FromSeconds($Config.StopTimeoutSeconds)) }
+    catch { throw "Service $($Config.WebService) did not start within $($Config.StopTimeoutSeconds) seconds; see logs\web." }
 }
 
 # ---------------------------------------------------------------- switching traffic
@@ -520,9 +575,11 @@ function Get-MbApiSetting {
     return $node
 }
 
+function Get-MbSecondsLeft { param([datetime]$Deadline) [int][Math]::Max(0, [Math]::Ceiling(($Deadline - (Get-Date)).TotalSeconds)) }
+
 function Invoke-MbRevalidate {
     <# Asks the new website to drop cached content (signed exactly like the API's publish hook). #>
-    param([Parameter(Mandatory)]$Config)
+    param([Parameter(Mandatory)]$Config, [datetime]$Deadline = (Get-Date).AddSeconds(60))
     $secret = Get-MbApiSetting $Config @('Site', 'SharedSecret')
     if (-not $secret) { Write-MbLog 'Site:SharedSecret is not set; content refreshes within 5 minutes instead.' 'WARN'; return }
     $ts = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
@@ -530,7 +587,8 @@ function Invoke-MbRevalidate {
     $hmac = New-Object System.Security.Cryptography.HMACSHA256 (, [System.Text.Encoding]::UTF8.GetBytes([string]$secret))
     try { $sig = 'sha256=' + (($hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes("$ts.$body")) | ForEach-Object { $_.ToString('x2') }) -join '') }
     finally { $hmac.Dispose() }
-    $r = Wait-MbHttp -Url "http://127.0.0.1:$($Config.WebPort)/robots.txt" -TimeoutSec 90
+    $r = Wait-MbHttp -Url "http://127.0.0.1:$($Config.WebPort)/robots.txt" -TimeoutSec (Get-MbSecondsLeft $Deadline)
+    if ($r.Status -ne 200) { Write-MbLog 'Website not answering; content refresh skipped (the health check reports it).' 'WARN'; return }
     $r = Invoke-MbHttp -Url "http://127.0.0.1:$($Config.WebPort)/hooks/revalidate" -Method POST -Body $body `
         -Headers @{ 'Content-Type' = 'application/json'; 'X-MB-Timestamp' = $ts; 'X-MB-Signature' = $sig }
     if ($r.Status -eq 204) { Write-MbLog 'Website content cache refreshed.' 'OK' }
@@ -538,14 +596,18 @@ function Invoke-MbRevalidate {
 }
 
 function Test-MbDeployment {
-    <# Checks the live API and website on their loopback ports. Returns a list of failures (empty = healthy). #>
-    param([Parameter(Mandatory)]$Config, $Manifest)
+    <#
+      Checks the live API and website on their loopback ports. Returns a list of failures (empty =
+      healthy). Waiting for the API and the website to come up shares one deadline.
+    #>
+    param([Parameter(Mandatory)]$Config, $Manifest, [Nullable[datetime]]$Deadline)
+    if (-not $Deadline) { $Deadline = (Get-Date).AddSeconds($Config.HealthTimeoutSeconds) }
     $fail = New-Object System.Collections.Generic.List[string]
     $api = "http://127.0.0.1:$($Config.ApiPort)"
     $web = "http://127.0.0.1:$($Config.WebPort)"
     $proxied = @{ 'X-Forwarded-Proto' = 'https' }   # as the reverse proxy sends it
 
-    $live = Wait-MbHttp -Url "$api/health/live" -Headers $proxied -TimeoutSec 120
+    $live = Wait-MbHttp -Url "$api/health/live" -Headers $proxied -TimeoutSec (Get-MbSecondsLeft $Deadline)
     if ($live.Status -ne 200) { $fail.Add("API liveness answered $($live.Status) $($live.Error)") }
     else {
         $ready = Invoke-MbHttp -Url "$api/health/ready" -Headers $proxied
@@ -561,7 +623,7 @@ function Test-MbDeployment {
         else { Write-MbLog "Live API build: $ver" 'OK' }
     }
 
-    $page = Wait-MbHttp -Url "$web/" -TimeoutSec 120
+    $page = Wait-MbHttp -Url "$web/" -TimeoutSec (Get-MbSecondsLeft $Deadline)
     if ($page.Status -ne 200) { $fail.Add("Website / answered $($page.Status) $($page.Error)") }
     else {
         Write-MbLog 'Website / answered 200.' 'OK'
@@ -611,7 +673,10 @@ function Invoke-MbDeployment {
     Test-MbReleaseFiles $ReleaseDir
     $state = Get-MbState $Config
     $previous = $null
-    if ($state -and $state.release -ne $m.release) { $previous = $state.release }
+    if ($state) {
+        # Redeploying the live release (repair) keeps the release before it as the rollback target.
+        if ($state.release -ne $m.release) { $previous = $state.release } elseif ($state.previous) { $previous = $state.previous }
+    }
     Write-MbLog ('Release {0}: commit {1} (sequence {2}, {3}), built {4}.' -f $m.release, $m.commit, $m.sequence, $m.mode, $m.builtAt)
 
     $guard = Test-MbAccessGuard $Config
@@ -645,8 +710,9 @@ function Invoke-MbDeployment {
     Write-MbLog 'Database schema matches this release.' 'OK'
 
     Switch-MbRelease $Config $ReleaseDir
-    Invoke-MbRevalidate $Config
-    $failures = Test-MbDeployment $Config $m
+    $deadline = (Get-Date).AddSeconds($Config.HealthTimeoutSeconds)
+    Invoke-MbRevalidate $Config -Deadline $deadline
+    $failures = Test-MbDeployment $Config $m -Deadline $deadline
     if ($failures.Count -eq 0) {
         $outcome = 'deployed'; if ($Restore) { $outcome = 'restored' }
         Save-MbState $Config $m $outcome -Previous $previous -Source $Source
@@ -669,10 +735,13 @@ function Invoke-MbDeployment {
         return $false
     }
     Switch-MbRelease $Config $prevDir
-    Invoke-MbRevalidate $Config
-    $again = Test-MbDeployment $Config $pm
+    $deadline = (Get-Date).AddSeconds($Config.HealthTimeoutSeconds)
+    Invoke-MbRevalidate $Config -Deadline $deadline
+    $again = Test-MbDeployment $Config $pm -Deadline $deadline
     if ($again.Count -eq 0) {
-        Save-MbState $Config $pm 'restored' -Previous $m.release -Source 'automatic-rollback'
+        # The failed release is never the rollback target: keep the one before the restored release.
+        $keep = $null; if ($state -and $state.previous -and $state.previous -ne $m.release) { $keep = $state.previous }
+        Save-MbState $Config $pm 'restored' -Previous $keep -Source 'automatic-rollback' -Note "replaced failed release $($m.release)"
         Write-MbLog "Previous release $previous restored and healthy." 'WARN'
     } else {
         foreach ($f in $again) { Write-MbLog $f 'FAIL' }
@@ -710,7 +779,7 @@ function Invoke-MbGitHub {
         Accept                 = 'application/vnd.github+json'
         'X-GitHub-Api-Version' = '2022-11-28'
     }
-    $p = @{ Uri = "https://api.github.com/repos/$($Config.Repository)/$Path"; Method = $Method; Headers = $headers; UseBasicParsing = $true; UserAgent = 'mopboss-dev-deploy-agent' }
+    $p = @{ Uri = "https://api.github.com/repos/$($Config.Repository)/$Path"; Method = $Method; Headers = $headers; UseBasicParsing = $true; UserAgent = 'mopboss-dev-deploy-agent'; TimeoutSec = $Config.GitHubTimeoutSeconds }
     if ($null -ne $Body) { $p.Body = ($Body | ConvertTo-Json -Depth 5 -Compress); $p.ContentType = 'application/json' }
     return Invoke-RestMethod @p
 }
@@ -720,6 +789,7 @@ function Save-MbGitHubArtifact {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][string]$Token, [Parameter(Mandatory)][long]$ArtifactId, [Parameter(Mandatory)][string]$OutFile)
     $req = [System.Net.HttpWebRequest]::Create("https://api.github.com/repos/$($Config.Repository)/actions/artifacts/$ArtifactId/zip")
     $req.AllowAutoRedirect = $false
+    $req.Timeout = $Config.GitHubTimeoutSeconds * 1000
     $req.UserAgent = 'mopboss-dev-deploy-agent'
     $req.Headers['Authorization'] = "Bearer $Token"
     $req.Headers['X-GitHub-Api-Version'] = '2022-11-28'
@@ -728,7 +798,7 @@ function Save-MbGitHubArtifact {
         if ([int]$res.StatusCode -ne 302) { throw "Artifact download answered $([int]$res.StatusCode)." }
         $location = $res.Headers['Location']
     } finally { $res.Dispose() }
-    Invoke-WebRequest -Uri $location -OutFile $OutFile -UseBasicParsing -UserAgent 'mopboss-dev-deploy-agent'
+    Invoke-WebRequest -Uri $location -OutFile $OutFile -UseBasicParsing -UserAgent 'mopboss-dev-deploy-agent' -TimeoutSec $Config.DownloadTimeoutSeconds
 }
 
 function Test-MbGitHubDeployment {
@@ -785,16 +855,13 @@ function Test-MbAttestation {
     if (-not (Test-Path -LiteralPath $Config.GitHubCli)) { throw "GitHub CLI not found at $($Config.GitHubCli); it is needed to verify build provenance." }
     $vars = @{ GH_TOKEN = $Token; GH_PROMPT_DISABLED = '1' }
     if (-not $Token) { $vars.Remove('GH_TOKEN') }
-    $out = Invoke-MbWithEnvironment $vars {
-        & $Config.GitHubCli attestation verify $File `
-            --repo $Config.Repository `
-            --signer-workflow "github.com/$($Config.Repository)/$($Config.Workflow)" `
-            --source-ref "refs/heads/$($Config.WorkflowBranch)" `
-            --deny-self-hosted-runners 2>&1 | ForEach-Object { "$_" }
-        $script:LastCode = $LASTEXITCODE
-    }
-    foreach ($l in @($out)) { if ($l.Trim()) { Write-MbLog "  attestation: $l" } }
-    if ($script:LastCode -ne 0) { throw 'Build provenance could not be verified. The bundle was not deployed.' }
+    $r = Invoke-MbNative -FilePath $Config.GitHubCli -Environment $vars -TimeoutSec $Config.AttestationTimeoutSeconds -Arguments @(
+        'attestation', 'verify', $File, '--repo', $Config.Repository,
+        '--signer-workflow', "github.com/$($Config.Repository)/$($Config.Workflow)",
+        '--source-ref', "refs/heads/$($Config.WorkflowBranch)", '--deny-self-hosted-runners')
+    foreach ($l in $r.Output) { Write-MbLog "  attestation: $l" }
+    if ($r.TimedOut) { throw "Build provenance verification did not finish within $($Config.AttestationTimeoutSeconds) seconds. The bundle was not deployed." }
+    if ($r.Code -ne 0) { throw 'Build provenance could not be verified. The bundle was not deployed.' }
     Write-MbLog 'Build provenance verified (deploy-dev.yml on the protected branch, GitHub-hosted runner).' 'OK'
 }
 

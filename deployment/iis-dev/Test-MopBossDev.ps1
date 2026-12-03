@@ -15,7 +15,7 @@
   Exit code 0 when everything passes, 1 otherwise.
 #>
 [CmdletBinding()]
-param([switch]$Public, [string]$Root)
+param([switch]$Public, [string]$Root, [ValidateRange(5, 600)][int]$TimeoutSec = 30)
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'MopBossDev.psm1') -Force
@@ -37,7 +37,7 @@ else {
 $interrupted = Get-MbInterruptedSwitch $config
 if ($interrupted) { $problems.Add("A switch to $($interrupted.release) started $($interrupted.startedAt) never finished; redeploy or run Restore-MopBossDev.ps1.") }
 
-foreach ($f in (Test-MbDeployment $config $manifest)) { $problems.Add($f) }
+foreach ($f in (Test-MbDeployment $config $manifest -Deadline (Get-Date).AddSeconds($TimeoutSec))) { $problems.Add($f) }
 
 if ($config.HostMode -eq 'IIS') {
     $svc = Get-Service -Name $config.WebService -ErrorAction SilentlyContinue

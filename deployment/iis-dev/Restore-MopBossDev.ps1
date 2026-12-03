@@ -61,7 +61,7 @@ $target = "release $Release"
 if ($state) { $target += " (live now: $($state.release))" }
 if (-not $PSCmdlet.ShouldProcess($target, 'Restore')) { return }
 
-$lock = Enter-MbLock $config
+try { $lock = Enter-MbLock $config } catch { Write-MbLog $_.Exception.Message 'FAIL'; exit 1 }
 try {
     Start-MbLog $config "restore-$Release"
     Write-MbLog "Authorised rollback by $([Environment]::UserName): $Reason"
