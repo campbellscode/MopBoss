@@ -170,6 +170,9 @@ namespace MopBoss.Server
                     "No trusted reverse proxy is configured. If the API runs behind a proxy, every visitor " +
                     "shares one rate-limit bucket; set ReverseProxy:KnownProxies or KnownNetworks.");
 
+            // IIS /api child application: routes keep their full /api/... paths (see IisChildApplication).
+            app.Use((context, next) => { IisChildApplication.RestoreFullPath(context.Request); return next(); });
+
             if (proxy.IsConfigured) app.UseForwardedHeaders();
 
             app.UseExceptionHandler(); // ProblemDetails, no stack traces
@@ -194,7 +197,9 @@ namespace MopBoss.Server
 
             // Behind the site's /api forwarding in development the original request is plain
             // http://localhost; production always arrives as https (directly or via the proxy).
-            if (!app.Environment.IsDevelopment()) app.UseHttpsRedirection();
+            // Server-to-server calls over loopback http (website -> content API) are not redirected.
+            if (!app.Environment.IsDevelopment())
+                app.UseWhen(c => !IisChildApplication.IsLocalPlainHttp(c), b => b.UseHttpsRedirection());
 
             app.UseCors(SiteCorsPolicy);
             app.UseRateLimiter();

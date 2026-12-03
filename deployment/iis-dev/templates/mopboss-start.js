@@ -1,4 +1,4 @@
-// Entry point of the MopBoss-Dev-Web IIS site: the ASP.NET Core Module starts `node mopboss-start.js`.
+// Entry point of the website at the dev.mopboss513 site root: the ASP.NET Core Module starts `node mopboss-start.js`.
 // Loads the server's runtime settings (C:\MopBoss-Dev\config\web.runtime.env, named by web.config),
 // then starts the Next.js standalone server on the loopback port IIS assigned (ASPNETCORE_PORT).
 // Fails closed: without the settings file or the IIS port the site does not start.
