@@ -213,6 +213,13 @@ the site or loaded by the editor, so retired quote wording cannot reappear; ever
 field keeps its path and Linda's edits. `seo.home.description` and `seo.services.description`
 keep their paths: if they were edited before this change, review them in Search & sharing.
 
+**Obsolete fields in older versions.** Revisions are never rewritten: history keeps every
+version exactly as published. When an older version is restored, only fields that still exist
+in the editor's schema are copied into the draft; retired fields are left out and the audit
+entry says how many ("2 retired field(s) left out"). So restoring a pre-contact-first version
+brings back Linda's other edits but never the old online-quote wording, and publishing that
+draft cannot republish it. The site and editor also ignore unknown paths in any document.
+
 ## 7. Backup and recovery
 
 The database and the photo folder are **one unit**: content documents point at photo ids,
@@ -387,6 +394,9 @@ operator identity only; the periods are defaults for the owner to confirm):
   its own.
 - **Development:** a hydration warning can appear in `next dev` when a page is opened
   scrolled to a section (reveal animation); it does not occur in the production build.
+  `next dev` also logs Next 16's "URL data during prerendering … outside `<Suspense>`" notice on
+  public routes (site header, announcement bar, footer); it is a development-only notice, and
+  the production build and browser tests pass.
 
 ## 13. Testing results
 
@@ -431,15 +441,60 @@ records), website unit tests **108 passed**, Playwright **53 passed**, 4 skipped
 0 failed; TypeScript, ESLint, Prettier and `dotnet format` clean. Checked with the API and
 dev server running locally: `/contact` renders, `/quote` redirects (308) to `/contact`, and
 the admin pages load. The Command Center's inquiry screens and the live contact form need
-`ContactFirstInquiries` applied to MB-Dev first.
+`ContactFirstInquiries` applied to MB-Dev first (applied 2026-12-02).
+
+**Skipped browser tests (4, by design).** Each is skipped only in the browsers named; it runs
+and passes in the others:
+
+| Test | Skipped in | Why |
+| --- | --- | --- |
+| contact: the form works on a phone-sized screen from the keyboard | WebKit | WebKit does not move Tab focus to buttons by default (macOS setting) |
+| site: keyboard users get a skip link and a visible focus ring | WebKit | WebKit does not move Tab focus to links by default (same setting) |
+| site: the magnetic CTA follows the cursor (capped at 12px) | Firefox, WebKit | pointer geometry is measured in Chromium only |
+
+**Final stabilisation and acceptance (2026-12-02).** Automated suites were run from a clean
+detached worktree of the reported commit with fresh `bin`/`obj`, `npm ci` and a new production
+build; the built API's version carries the commit hash, so the tested binaries match the
+commit. At `1266e3a` (later commits change documentation only): API **249 passed**; website
+unit tests **108 passed**; Playwright **53 passed**, 4 skipped (above), 0 failed; TypeScript,
+ESLint, Prettier and `dotnet format` clean; no vulnerable NuGet packages; `npm audit --omit=dev`
+0 vulnerabilities.
+
+Acceptance in the real application (API + website, live contact mode) used a disposable SQL
+Server container with the least-privilege runtime login, and an SMTP sink with
+`Smtp:DevelopmentRecipientOverride`, so every email (account and inquiry) went to one test
+address with a `[TEST]` subject; nothing went to Linda or customers. Verified by hand:
+
+- **Accounts:** activation from an emailed link; a re-issued link replaces the earlier one
+  (old link refused); the link token is removed from the address bar; two-step set-up shows
+  the local QR code, the key and the phone link; recovery codes issued. An Owner gets
+  `403` on People and admin writes without the antiforgery token get `400`.
+- **Inquiry workflow:** sent from `/contact`; a resend returns the same reference (one row);
+  outbox sent on the first attempt; preferred contact shown; contact log (moves New →
+  Contacted); walkthrough, notes, quoted price, cleaning date; statuses through Completed, and
+  a second inquiry closed with a reason; dashboard counts, coming-up and recent activity.
+  Everything was checked in SQL and survived an API restart (sign-in kept).
+- **Content:** homepage edit, save, preview (draft visible only in preview), publish (site
+  refreshed), a second publish, restore of v1 as a draft (live site unchanged), republish
+  (rollback); a contact-page SEO title published to `<title>`; a service switched off
+  disappears from `/contact` and the API refuses it (`409`), then switched back on.
+  Business info, services, before & after and reviews editors load.
+- **MB-Dev:** one clearly synthetic inquiry (reference MB-8DABQV, `.test` email) sent through
+  `/contact` to an API using MB-Dev's runtime login; row, idempotency key and outbox (Sent)
+  checked read-only in SQL; the email reached only the local sink.
+
+Not verified by hand (covered by automated tests only): photo upload validation, session
+revocation from the Account screen, publishing gallery and reviews, and a SuperAdmin's
+People screen. Not tested at all: real iPhone/Safari, screen readers, Lighthouse on a deployed
+site, production SMTP delivery.
 
 ## 14. Remaining launch blockers
 
 Phase 3's blockers (hosting, domain/TLS, MB-Prod identities, SMTP, backups, monitoring,
 privacy decisions, content, copy approval, device testing) still apply. Phase 4 adds:
 
-1. **Apply the five migrations** to MB-Dev, then MB-Prod, with explicit approval for each
-   (`Invoke-MopBossMigration.ps1`), and update the runtime grants from `least-privilege.sql`.
+1. **Apply the migrations to MB-Prod** with explicit approval (`Invoke-MopBossMigration.ps1`),
+   and update the runtime grants from `least-privilege.sql` (MB-Dev is up to date).
 2. **Production secrets:** Data Protection certificate (and its backup), `Site__SharedSecret`
    / `MOPBOSS_SITE_SECRET`, and `Admin__PublicOrigin`.
 3. **Persistent photo storage** for `Media__Root` outside the deployment, included in the
