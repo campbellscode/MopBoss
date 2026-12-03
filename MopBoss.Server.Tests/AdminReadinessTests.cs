@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -20,17 +21,60 @@ namespace MopBoss.Server.Tests;
 [Collection(SqlServerCollection.Name)]
 public class AdminReadinessTests(SqlServerFixture sql)
 {
-    private static async Task AssertNotSetUpAsync(HttpResponseMessage res)
+    private static Task AssertNotSetUpAsync(HttpResponseMessage res) =>
+        AssertUnavailableAsync(res, CommandCenterReadinessMiddleware.NotSetUp);
+
+    private static async Task AssertUnavailableAsync(HttpResponseMessage res, string detail)
     {
         Assert.Equal(HttpStatusCode.ServiceUnavailable, res.StatusCode);
         Assert.Contains("no-store", res.Headers.CacheControl!.ToString());
         Assert.NotNull(res.Headers.RetryAfter);
         var body = await res.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(CommandCenterReadinessMiddleware.Code, body.GetProperty("code").GetString());
-        Assert.Equal(CommandCenterReadinessMiddleware.NotSetUp, body.GetProperty("detail").GetString());
+        Assert.Equal(detail, body.GetProperty("detail").GetString());
         var text = body.GetRawText();
         Assert.DoesNotContain("DataProtectionKeys", text);
         Assert.DoesNotContain("Exception", text);
+        Assert.DoesNotContain("Password", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static WebApplicationFactory<Program> WithCheckTimeout(AdminApiFactory factory, TimeSpan timeout) =>
+        factory.WithWebHostBuilder(b => b.ConfigureServices(services =>
+        {
+            services.RemoveAll<CommandCenterReadiness>();
+            services.AddSingleton(sp => new CommandCenterReadiness(
+                sp.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
+                sp.GetRequiredService<ILogger<CommandCenterReadiness>>(), timeout));
+        }));
+
+    [Fact]
+    public async Task A_wrong_database_password_is_reported_as_an_access_problem_not_missing_migrations()
+    {
+        var cs = await sql.NewMigratedDatabaseAsync();
+        var wrong = new SqlConnectionStringBuilder(cs) { Password = "not-the-password-1A!" }.ConnectionString;
+        await using var baseFactory = new AdminApiFactory(wrong);
+        await using var factory = WithCheckTimeout(baseFactory, TimeSpan.FromSeconds(5));
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        await AssertUnavailableAsync(await client.GetAsync("/api/admin/auth/session"), CommandCenterReadinessMiddleware.DatabaseAccess);
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(15), $"took {started.Elapsed}");
+    }
+
+    [Fact]
+    public async Task An_unreachable_database_answers_within_the_check_timeout()
+    {
+        var cs = await sql.NewEmptyDatabaseAsync();
+        // Nothing listens on port 1: every connection attempt fails, and the retry policy would
+        // otherwise keep the request waiting.
+        var nowhere = new SqlConnectionStringBuilder(cs) { DataSource = "127.0.0.1,1", ConnectTimeout = 2 }.ConnectionString;
+        await using var baseFactory = new AdminApiFactory(nowhere);
+        await using var factory = WithCheckTimeout(baseFactory, TimeSpan.FromSeconds(3));
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        await AssertUnavailableAsync(await client.GetAsync("/api/admin/auth/session"), CommandCenterReadinessMiddleware.DatabaseDown);
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(10), $"took {started.Elapsed}");
     }
 
     [Fact]

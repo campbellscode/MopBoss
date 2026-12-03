@@ -5,49 +5,113 @@ using MopBoss.Server.Data;
 
 namespace MopBoss.Server.Admin;
 
+/// <summary>What the readiness check found.</summary>
+public enum CommandCenterState
+{
+    Ready,
+    /// <summary>Connected, but migrations this build expects have not been applied.</summary>
+    NotSetUp,
+    /// <summary>The database refused the API's sign-in or permissions (a configuration problem).</summary>
+    AccessDenied,
+    /// <summary>The database could not be reached, or did not answer in time.</summary>
+    Unreachable,
+}
+
 /// <summary>
 /// Whether the Command Center's database is set up: every migration this build expects has
 /// been applied (the sign-in tables and the Data Protection key ring included). A "ready"
-/// answer is kept; a "not ready" answer is re-checked at most every 15 seconds, so applying
-/// the migrations takes effect without restarting the API.
+/// answer is kept; any other answer is re-checked at most every 15 seconds, so applying the
+/// migrations or fixing the connection takes effect without restarting the API.
+/// A database the API can't sign in to or reach is reported as such, never as missing
+/// migrations, and one check never takes longer than <see cref="DefaultCheckTimeout"/>.
 /// </summary>
-public sealed class CommandCenterReadiness(IServiceScopeFactory scopes, TimeProvider clock, ILogger<CommandCenterReadiness> logger)
+public sealed class CommandCenterReadiness(
+    IServiceScopeFactory scopes, TimeProvider clock, ILogger<CommandCenterReadiness> logger, TimeSpan? checkTimeout = null)
 {
+    public static readonly TimeSpan DefaultCheckTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan RecheckAfter = TimeSpan.FromSeconds(15);
+
+    /// <summary>SQL errors that mean the API's database account is wrong, not that the database is down.</summary>
+    private static readonly HashSet<int> AccessErrors =
+    [
+        18456, // login failed (wrong user or password)
+        18452, // login from an untrusted domain
+        18486, // account locked out
+        18487, 18488, // password expired / must be changed
+        4060,  // cannot open the database requested by the login
+        916,   // server principal can't access the database
+        229, 230, 262, 297, 300, // permission denied
+    ];
+
+    private readonly TimeSpan _checkTimeout = checkTimeout ?? DefaultCheckTimeout;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private volatile bool _ready;
+    private volatile CommandCenterState _state = CommandCenterState.Unreachable;
     private DateTimeOffset _checkedAt = DateTimeOffset.MinValue;
 
-    public async Task<bool> IsReadyAsync(CancellationToken ct)
+    public async Task<CommandCenterState> CheckAsync(CancellationToken ct)
     {
-        if (_ready) return true;
-        if (clock.GetUtcNow() - _checkedAt < RecheckAfter) return false;
-        await _gate.WaitAsync(ct);
+        if (_state == CommandCenterState.Ready) return _state;
+        if (clock.GetUtcNow() - _checkedAt < RecheckAfter) return _state;
+        // Another request is already checking: wait for its answer, never longer than one check.
+        if (!await _gate.WaitAsync(_checkTimeout, ct)) return _state;
         try
         {
-            if (_ready || clock.GetUtcNow() - _checkedAt < RecheckAfter) return _ready;
+            if (_state == CommandCenterState.Ready || clock.GetUtcNow() - _checkedAt < RecheckAfter) return _state;
             _checkedAt = clock.GetUtcNow();
-            using var scope = scopes.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<MopBossDbContext>();
-            if (!db.Database.IsRelational()) return _ready = true;
-            try
-            {
-                var pending = (await db.Database.GetPendingMigrationsAsync(ct)).Count();
-                if (pending == 0) return _ready = true;
-                logger.LogError(
-                    "The Command Center is unavailable: {Pending} database migration(s) have not been applied. " +
-                    "Apply the reviewed migrations (database/Invoke-MopBossMigration.ps1).", pending);
-            }
-            catch (Exception ex) when (ex is SqlException or InvalidOperationException or TimeoutException)
-            {
-                logger.LogError("The Command Center is unavailable: its database can't be reached ({Error}).", ex.GetType().Name);
-            }
-            return false;
+            return _state = await ProbeAsync(ct);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private async Task<CommandCenterState> ProbeAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MopBossDbContext>();
+        if (!db.Database.IsRelational()) return CommandCenterState.Ready;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(_checkTimeout);
+        try
+        {
+            // One plain sign-in first, outside EF's retry policy (which retries "login failed"),
+            // so a wrong password or missing permission is reported at once as what it is.
+            await using (var probe = new SqlConnection(db.Database.GetConnectionString()))
+                await probe.OpenAsync(timeout.Token).WaitAsync(_checkTimeout, ct);
+            var pending = (await db.Database.GetPendingMigrationsAsync(timeout.Token).WaitAsync(_checkTimeout, ct)).Count();
+            if (pending == 0) return CommandCenterState.Ready;
+            logger.LogError(
+                "The Command Center is unavailable: {Pending} database migration(s) have not been applied. " +
+                "Apply the reviewed migrations (database/Invoke-MopBossMigration.ps1).", pending);
+            return CommandCenterState.NotSetUp;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError("The Command Center is unavailable: its database did not answer within {Seconds} seconds.", _checkTimeout.TotalSeconds);
+            return CommandCenterState.Unreachable;
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException or TimeoutException)
+        {
+            var sql = FindSqlException(ex);
+            if (sql is not null && AccessErrors.Contains(sql.Number))
+            {
+                logger.LogError(
+                    "The Command Center is unavailable: the database refused the API's account (SQL error {Number}). " +
+                    "Check the connection string's user, password and permissions.", sql.Number);
+                return CommandCenterState.AccessDenied;
+            }
+            logger.LogError("The Command Center is unavailable: its database can't be reached ({Error}).",
+                CommandCenterReadinessMiddleware.Describe(ex));
+            return CommandCenterState.Unreachable;
+        }
+    }
+
+    private static SqlException? FindSqlException(Exception ex)
+    {
+        for (var e = (Exception?)ex; e is not null; e = e.InnerException)
+            if (e is SqlException sql) return sql;
+        return null;
     }
 }
 
@@ -61,6 +125,10 @@ public static class CommandCenterReadinessMiddleware
 
     public const string DatabaseDown =
         "The Command Center can't reach its database right now. Please try again in a few minutes.";
+
+    public const string DatabaseAccess =
+        "The Command Center can't sign in to its database. Ask whoever looks after your website " +
+        "to check the database account and its permissions, then try again.";
 
     /// <summary>
     /// Runs before authentication for /api/admin: answers 503 with a plain message while the
@@ -78,9 +146,15 @@ public static class CommandCenterReadinessMiddleware
                 return;
             }
             var readiness = context.RequestServices.GetRequiredService<CommandCenterReadiness>();
-            if (!await readiness.IsReadyAsync(context.RequestAborted))
+            var state = await readiness.CheckAsync(context.RequestAborted);
+            if (state != CommandCenterState.Ready)
             {
-                await UnavailableAsync(context, NotSetUp);
+                await UnavailableAsync(context, state switch
+                {
+                    CommandCenterState.NotSetUp => NotSetUp,
+                    CommandCenterState.AccessDenied => DatabaseAccess,
+                    _ => DatabaseDown,
+                });
                 return;
             }
             try
@@ -103,7 +177,7 @@ public static class CommandCenterReadinessMiddleware
         return false;
     }
 
-    private static string Describe(Exception ex)
+    internal static string Describe(Exception ex)
     {
         var names = new List<string>();
         for (var e = (Exception?)ex; e is not null; e = e.InnerException)

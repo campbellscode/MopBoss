@@ -24,6 +24,9 @@ type SessionApi = {
 };
 const SessionContext = createContext<SessionApi | null>(null);
 
+/** How long the first session check may take before the Command Center says it can't connect. */
+export const SESSION_TIMEOUT_MS = 20_000;
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSessionState] = useState<SessionState | null>(null);
   const router = useRouter();
@@ -42,7 +45,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
-    api<SessionState>('/auth/session')
+    // Never wait indefinitely: a request that hasn't answered by then shows the error and Try again.
+    api<SessionState>('/auth/session', { signal: AbortSignal.timeout(SESSION_TIMEOUT_MS) })
       .then((next) => alive && setSessionState(next))
       .catch((e) => {
         if (!alive) return;
