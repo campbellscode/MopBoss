@@ -44,8 +44,9 @@ public static class MigrationGuard
                            $"{StartupValidation.ProductionDatabase} in this shell." + NothingChanged);
             if (builder.Encrypt == SqlConnectionEncryptOption.Optional)
                 errors.Add("Production migration connections must be encrypted (Encrypt=True or Strict)." + NothingChanged);
-            if (builder.TrustServerCertificate)
-                errors.Add("Production migration connections must validate the server certificate." + NothingChanged);
+            if (builder.TrustServerCertificate && !SqlLocality.IsSameMachine(builder.DataSource))
+                errors.Add("Production migration connections must validate the server certificate " +
+                           "unless SQL Server is on this same machine." + NothingChanged);
         }
         return errors;
     }

@@ -182,7 +182,8 @@ describe('security headers', () => {
   });
 
   it('adds HSTS only for production', () => {
-    expect(securityHeaders(production).map((h) => h.key)).toContain('Strict-Transport-Security');
+    const hsts = securityHeaders(production).find((h) => h.key === 'Strict-Transport-Security');
+    expect(hsts?.value).toBe('max-age=31536000'); // no includeSubDomains for now
     expect(securityHeaders({}).map((h) => h.key)).not.toContain('Strict-Transport-Security');
   });
 

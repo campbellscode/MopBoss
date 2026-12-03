@@ -155,7 +155,8 @@ namespace MopBoss.Server
             });
 
             if (hosted)
-                builder.Services.AddHsts(o => { o.MaxAge = TimeSpan.FromDays(365); o.IncludeSubDomains = true; });
+                // No includeSubDomains for now: it would bind every subdomain of the site's domain to HTTPS.
+                builder.Services.AddHsts(o => { o.MaxAge = TimeSpan.FromDays(365); o.IncludeSubDomains = false; });
 
             // ---------- Pipeline ----------
             var app = builder.Build();

@@ -59,6 +59,51 @@ public class StartupValidationTests
         Assert.Contains(errors, e => e.Contains(expected));
     }
 
+    [Theory]
+    [InlineData(@"localhost\SQLEXPRESS")]
+    [InlineData(@".\SQLEXPRESS")]
+    [InlineData("127.0.0.1,1433")]
+    [InlineData(@"tcp:localhost\SQLEXPRESS,1433")]
+    [InlineData(@"(local)")]
+    public void Production_may_trust_the_certificate_only_of_a_SQL_Server_on_this_machine(string dataSource)
+    {
+        var local = $"Server={dataSource};User ID=app;Password=x;Database=MB-Prod;Encrypt=True;TrustServerCertificate=True";
+        Assert.Empty(StartupValidation.ValidateDatabase("Production", local).Errors);
+
+        // Still encrypted, and still MB-Prod only.
+        Assert.Contains(StartupValidation.ValidateDatabase("Production", local.Replace("Encrypt=True", "Encrypt=False")).Errors,
+            e => e.Contains("encrypted"));
+        Assert.Contains(StartupValidation.ValidateDatabase("Production", local.Replace("MB-Prod", "MB-Dev")).Errors,
+            e => e.Contains("must use MB-Prod"));
+    }
+
+    [Theory]
+    [InlineData("sql.example.test,1433")]
+    [InlineData(@"203.0.113.7\SQLEXPRESS")]
+    [InlineData("tcp:203.0.113.7,1433")]
+    [InlineData(@"np:\\fileserver\pipe\sql\query")]
+    public void Production_must_validate_the_certificate_of_any_other_SQL_Server(string dataSource)
+    {
+        var remote = $"Server={dataSource};User ID=app;Password=x;Database=MB-Prod;Encrypt=True;TrustServerCertificate=True";
+        Assert.Contains(StartupValidation.ValidateDatabase("Production", remote).Errors, e => e.Contains("certificate"));
+    }
+
+    [Theory]
+    [InlineData("localhost", true)]
+    [InlineData(@"localhost\SQLEXPRESS", true)]
+    [InlineData("127.0.0.1,1433", true)]
+    [InlineData("[::1],1433", true)]
+    [InlineData(".", true)]
+    [InlineData(@"(localdb)\MSSQLLocalDB", true)]
+    [InlineData(@"lpc:SERVER\SQLEXPRESS", true)]
+    [InlineData(@"np:\\.\pipe\sql\query", true)]
+    [InlineData("", false)]
+    [InlineData("sql.example.test", false)]
+    [InlineData("10.0.0.5,1433", false)]
+    [InlineData("localhost.example.test", false)]
+    public void Same_machine_detection(string dataSource, bool expected) =>
+        Assert.Equal(expected, SqlLocality.IsSameMachine(dataSource));
+
     [Fact]
     public void Error_messages_never_contain_the_connection_string()
     {

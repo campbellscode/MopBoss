@@ -89,10 +89,12 @@ public static class StartupValidation
 
         if (IsHosted(environment) && builder.Encrypt == SqlConnectionEncryptOption.Optional)
             errors.Add($"{environment} database connections must be encrypted (Encrypt=True or Strict).");
-        // The hosted development site may trust the certificate of a SQL Server on the same
-        // machine (often self-signed); Production must validate it.
-        if (environment == "Production" && builder.TrustServerCertificate)
-            errors.Add("Production database connections must validate the server certificate (TrustServerCertificate=False).");
+        // The hosted development site may trust the certificate of its SQL Server (often
+        // self-signed). Production must validate it, unless SQL Server is on this same machine:
+        // the connection stays encrypted and never crosses a network (see SqlLocality).
+        if (environment == "Production" && builder.TrustServerCertificate && !SqlLocality.IsSameMachine(builder.DataSource))
+            errors.Add("Production database connections must validate the server certificate (TrustServerCertificate=False) " +
+                       "unless SQL Server is on this same machine.");
 
         return (errors.Count == 0 ? new DatabaseTarget(environment, database) : null, errors);
     }

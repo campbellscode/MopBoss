@@ -62,6 +62,24 @@ public class AdminReadinessTests(SqlServerFixture sql)
     }
 
     [Fact]
+    public async Task A_connection_to_another_environments_database_switches_the_Command_Center_off()
+    {
+        // A fully migrated database, but the server reports a name this environment may not use.
+        var cs = await sql.NewMigratedDatabaseAsync();
+        await using var baseFactory = new AdminApiFactory(cs);
+        await using var factory = baseFactory.WithWebHostBuilder(b => b.ConfigureServices(services =>
+        {
+            services.RemoveAll<CommandCenterReadiness>();
+            services.AddSingleton(sp => new CommandCenterReadiness(
+                sp.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
+                sp.GetRequiredService<ILogger<CommandCenterReadiness>>(), expectedDatabase: "MB-Prod"));
+        }));
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+        await AssertUnavailableAsync(await client.GetAsync("/api/admin/auth/session"), CommandCenterReadinessMiddleware.WrongDatabase);
+    }
+
+    [Fact]
     public async Task An_unreachable_database_answers_within_the_check_timeout()
     {
         var cs = await sql.NewEmptyDatabaseAsync();

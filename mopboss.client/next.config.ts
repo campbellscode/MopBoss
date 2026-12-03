@@ -3,7 +3,7 @@ import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 import { adminHeaders, apiRewrites, deployProblems, securityHeaders } from './src/lib/deployGuard';
 
 const nextConfig: NextConfig = {
-  // Deployment builds (deployment/iis-dev) ask for a self-contained server: server.js plus
+  // Deployment builds (deployment/iis) ask for a self-contained server: server.js plus
   // only the node_modules files it uses. Other builds (CI, browser tests) keep `next start`.
   output: process.env.MOPBOSS_NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   cacheComponents: true,

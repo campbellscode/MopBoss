@@ -145,11 +145,9 @@ export function securityHeaders(env: Env): Array<{ key: string; value: string }>
       value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     },
   ];
+  // No includeSubDomains for now: it would bind every subdomain of the site's domain to HTTPS.
   if (env.NEXT_PUBLIC_DEPLOY_ENV === 'production')
-    headers.push({
-      key: 'Strict-Transport-Security',
-      value: 'max-age=31536000; includeSubDomains',
-    });
+    headers.push({ key: 'Strict-Transport-Security', value: 'max-age=31536000' });
   // Development and preview sites (e.g. dev.mopboss513.com) must never be indexed, whatever
   // the proxy in front of them does.
   else headers.push({ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' });

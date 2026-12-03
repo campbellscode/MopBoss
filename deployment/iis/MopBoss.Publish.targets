@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Shared publish steps of the MopBoss-Dev and MopBoss-Prod Web Deploy profiles (imported by both).
+  The profile sets MopBossEnvironment (Dev or Prod) and its Web Deploy settings; everything else is
+  fixed per environment below and checked, so a profile can never deploy to the other environment.
+
+  "Publish" = MopBoss-Dev. "Publish prod" = MopBoss-Prod, which also needs
+  /p:MopBossConfirmProduction=MB-Prod. Publishing never runs a database migration.
+
+  Order:
+    1. MopBossPublishBanner (start of the publish pipeline): shows the EXPECTED environment, profile,
+       IIS destination, database, operation and commit, and refuses a profile whose site, /api app,
+       Web Deploy host or URL is not this environment's.
+    2. MopBossServerCheck: copies this commit's deployment scripts to <root>\tools on the server and
+       runs Repair-MopBoss.ps1 -Environment <env> -Describe there, which prints the ACTUAL server
+       configuration (IIS site and folders, the /api pool's ASPNETCORE_ENVIRONMENT, the database in
+       the settings file, DB_NAME() over the runtime connection, the e-mail test inbox) and fails
+       the publish on any mismatch. Needs an administrator account (Web Deploy agent service).
+    3. MopBossPrepareWeb: builds the website for this environment (Build-MopBossWeb.ps1), checks its
+       environment marker and the API output (no secrets; the environment's own appsettings only).
+    4. The API is deployed to <site>/api by the standard MSDeployPublish target.
+    5. MopBossDeployWeb: deploys the website to the site root and empties its page cache.
+  Every publish is recorded in Documents\MopBoss Deployments\deployment-history.md on this computer
+  (outside the repository; never secrets): a "started" row first, then the outcome.
+-->
+<Project>
+  <PropertyGroup>
+    <MopBossRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))</MopBossRepoRoot>
+    <MopBossHistoryFile Condition="'$(MopBossHistoryFile)' == ''">$([System.Environment]::GetFolderPath(SpecialFolder.MyDocuments))\MopBoss Deployments\deployment-history.md</MopBossHistoryFile>
+  </PropertyGroup>
+
+  <Choose>
+    <When Condition="'$(MopBossEnvironment)' == 'Dev'">
+      <PropertyGroup>
+        <_MBLabel>DEVELOPMENT</_MBLabel>
+        <_MBProfile>MopBoss-Dev</_MBProfile>
+        <_MBSite>dev.mopboss513</_MBSite>
+        <_MBSitePath>C:\inetpub\sites\dev.mopboss513</_MBSitePath>
+        <_MBHost>dev.mopboss513.com</_MBHost>
+        <_MBRoot>C:\MopBoss-Dev</_MBRoot>
+        <_MBDatabase>MB-Dev</_MBDatabase>
+        <_MBAspNet>HostedDevelopment</_MBAspNet>
+        <_MBShips>appsettings.HostedDevelopment.json</_MBShips>
+        <_MBNeverShips>appsettings.Production.json</_MBNeverShips>
+      </PropertyGroup>
+    </When>
+    <When Condition="'$(MopBossEnvironment)' == 'Prod'">
+      <PropertyGroup>
+        <_MBLabel>PRODUCTION</_MBLabel>
+        <_MBProfile>MopBoss-Prod</_MBProfile>
+        <_MBSite>mopboss513</_MBSite>
+        <_MBSitePath>C:\inetpub\sites\mopboss513</_MBSitePath>
+        <_MBHost>mopboss513.com</_MBHost>
+        <_MBRoot>C:\MopBoss-Prod</_MBRoot>
+        <_MBDatabase>MB-Prod</_MBDatabase>
+        <_MBAspNet>Production</_MBAspNet>
+        <_MBShips>appsettings.Production.json</_MBShips>
+        <_MBNeverShips>appsettings.HostedDevelopment.json</_MBNeverShips>
+      </PropertyGroup>
+    </When>
+  </Choose>
+
+  <PropertyGroup>
+    <_MBUrl>https://$(_MBHost)</_MBUrl>
+    <_MBWebOutput>$(MopBossRepoRoot)\artifacts\iis-$(MopBossEnvironment.ToLowerInvariant())\web</_MBWebOutput>
+    <_MBAgentUrl>http://$(_MBHost)/MSDEPLOYAGENTSERVICE</_MBAgentUrl>
+    <!-- The profile's Web Deploy host as written (MSDeployPublish later rewrites MSDeployServiceURL). -->
+    <_MBServiceHost>$(MSDeployServiceURL)</_MBServiceHost>
+    <_MBTools>$(MSBuildProjectDirectory)\obj\mopboss-tools-$(MopBossEnvironment)</_MBTools>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Local development settings and the other environment's settings never ship. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+    <Content Condition="'$(_MBNeverShips)' != ''" Update="$(_MBNeverShips)" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <!-- 1. Banner (EXPECTED) and the profile's own guards, before anything is built or contacted. -->
+  <Target Name="MopBossPublishBanner" BeforeTargets="PrepareForPublish">
+    <Error Condition="'$(_MBLabel)' == ''" Text="MopBoss publish: MopBossEnvironment must be Dev or Prod (it is '$(MopBossEnvironment)'). Nothing was deployed." />
+
+    <Exec Command="git rev-parse --short=12 HEAD" WorkingDirectory="$(MopBossRepoRoot)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MBCommit" />
+    </Exec>
+    <Exec Command="git status --porcelain --untracked-files=no" WorkingDirectory="$(MopBossRepoRoot)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" ItemName="_MBDirty" />
+    </Exec>
+    <PropertyGroup>
+      <_MBCommit Condition="'$(_MBCommit)' == ''">unknown</_MBCommit>
+      <_MBDirtyCount>@(_MBDirty->Count())</_MBDirtyCount>
+      <_MBCommitText>$(_MBCommit)</_MBCommitText>
+      <_MBCommitText Condition="'$(_MBDirtyCount)' != '0'">$(_MBCommit) + $(_MBDirtyCount) uncommitted change(s): @(_MBDirty->'%(Identity)', ', ')</_MBCommitText>
+      <_MBStarted>$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm:ss'))</_MBStarted>
+    </PropertyGroup>
+
+    <Message Importance="high" Text="==================== $(_MBProfile): PUBLISH $(_MBLabel) ====================" />
+    <Message Importance="high" Text="EXPECTED  Environment     : $(_MBLabel)" />
+    <Message Importance="high" Text="          Operation       : Publish the API and the website (no database migration)" />
+    <Message Importance="high" Text="          Publish profile : $(_MBProfile)" />
+    <Message Importance="high" Text="          IIS destination : site $(_MBSite) -&gt; $(_MBSitePath), API at $(_MBSite)/api (Web Deploy $(_MBServiceHost))" />
+    <Message Importance="high" Text="          Site URL        : $(_MBUrl)" />
+    <Message Importance="high" Text="          Server settings : $(_MBRoot)\config (ASP.NET environment $(_MBAspNet))" />
+    <Message Importance="high" Text="          Database        : $(_MBDatabase)" />
+    <Message Importance="high" Text="          Commit          : $(_MBCommitText)" />
+    <Message Importance="high" Text="ACTUAL    read from the server next (Repair-MopBoss.ps1 -Describe)." />
+
+    <Error Condition="'$(MopBossProfileFile)' != '$(_MBProfile)'" Text="$(_MBProfile): environment $(MopBossEnvironment) belongs to profile $(_MBProfile), not '$(MopBossProfileFile)'. Nothing was deployed." />
+    <Error Condition="'$(DeployIisAppPath)' != '$(_MBSite)/api'" Text="$(_MBProfile): the API must deploy to $(_MBSite)/api, not '$(DeployIisAppPath)'. Nothing was deployed." />
+    <Error Condition="'$(MopBossWebSite)' != '$(_MBSite)'" Text="$(_MBProfile): the website must deploy to $(_MBSite), not '$(MopBossWebSite)'. Nothing was deployed." />
+    <Error Condition="'$(_MBServiceHost)' != '$(_MBHost)'" Text="$(_MBProfile): Web Deploy must connect to $(_MBHost), not '$(_MBServiceHost)'. Nothing was deployed." />
+    <Error Condition="'$(SiteUrlToLaunchAfterPublish)' != '$(_MBUrl)'" Text="$(_MBProfile): the site URL must be $(_MBUrl), not '$(SiteUrlToLaunchAfterPublish)'. Nothing was deployed." />
+    <Error Condition="'$(MopBossEnvironment)' == 'Prod' and '$(MopBossConfirmProduction)' != 'MB-Prod'" Text="MopBoss-Prod: publishing production needs the explicit instruction &quot;Publish prod&quot;, passed as /p:MopBossConfirmProduction=MB-Prod. Nothing was deployed." />
+
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(MopBossHistoryFile)'))" />
+    <WriteLinesToFile Condition="!Exists('$(MopBossHistoryFile)')" File="$(MopBossHistoryFile)" Encoding="UTF-8"
+                      Lines="# Mop Boss deployment history%0D%0A;Kept outside the public repository. Never contains secrets.%0D%0A;| UTC time | Environment | Operation | Commit | Details | Outcome |;| --- | --- | --- | --- | --- | --- |" />
+    <WriteLinesToFile File="$(MopBossHistoryFile)" Encoding="UTF-8"
+                      Lines="| $(_MBStarted) | $(_MBLabel) | Publish ($(_MBProfile)) | $(_MBCommit) | uncommitted changes: $(_MBDirtyCount), migrations: none (publish never migrates) | started |" />
+    <OnError ExecuteTargets="MopBossHistoryFailed" />
+  </Target>
+
+  <!-- 2. ACTUAL server configuration, verified on the server before anything is deployed. -->
+  <Target Name="MopBossServerCheck" AfterTargets="MopBossPublishBanner" Condition="'$(FilePreview)' != 'true'">
+    <!-- The saved (encrypted) Web Deploy password is otherwise only decrypted inside MSDeployPublish. -->
+    <GetPassword EncryptedPassword="$(EncryptedPassword)" Condition="'$(Password)' == '' and '$(IsGetPasswordEnabled)' == 'true'">
+      <Output TaskParameter="ClearPassword" PropertyName="Password" />
+    </GetPassword>
+    <RemoveDir Directories="$(_MBTools)" />
+    <ItemGroup>
+      <_MBToolIis Include="$(MopBossRepoRoot)\deployment\iis\*.ps1;$(MopBossRepoRoot)\deployment\iis\README.md" />
+      <_MBToolTemplates Include="$(MopBossRepoRoot)\deployment\iis\templates\*" />
+      <!-- Never the synthetic data seeder: no test-data tooling on the servers. -->
+      <_MBToolDb Include="$(MopBossRepoRoot)\database\Invoke-MopBossMigration.ps1;$(MopBossRepoRoot)\database\*.sql" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_MBToolIis)" DestinationFolder="$(_MBTools)\deployment\iis" />
+    <Copy SourceFiles="@(_MBToolTemplates)" DestinationFolder="$(_MBTools)\deployment\iis\templates" />
+    <Copy SourceFiles="@(_MBToolDb)" DestinationFolder="$(_MBTools)\database" />
+    <WriteLinesToFile File="$(_MBTools)\COMMIT.txt" Lines="$(_MBCommit)" Overwrite="true" />
+    <!-- runCommand waits up to 3 minutes (the default is 5 seconds); successReturnCodes makes a non-zero
+         exit (a MISMATCH) fail the publish (without it Web Deploy only warns). The report is written to
+         tools\actual.txt, which the scripts copy above has just removed, and fetched back to be shown
+         (Visual Studio hides runCommand output). -->
+    <WriteLinesToFile File="$(_MBTools)-describe.xml" Overwrite="true"
+                      Lines="&lt;sitemanifest&gt;&lt;runCommand path=&quot;powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $(_MBRoot)\tools\deployment\iis\Repair-MopBoss.ps1 -Environment $(MopBossEnvironment) -Describe -StateFile $(_MBRoot)\tools\actual.txt&quot; waitInterval=&quot;1000&quot; waitAttempts=&quot;180&quot; successReturnCodes=&quot;0x0&quot; /&gt;&lt;/sitemanifest&gt;" />
+    <ItemGroup>
+      <_MBToolSource Include="dirPath"><Path>$(_MBTools)</Path></_MBToolSource>
+      <_MBToolDest Include="dirPath">
+        <Path>$(_MBRoot)\tools</Path>
+        <ComputerName>$(_MBAgentUrl)</ComputerName>
+        <UserName>$(UserName)</UserName>
+        <Password>$(Password)</Password>
+        <AuthType>NTLM</AuthType>
+        <IncludeAcls>False</IncludeAcls>
+      </_MBToolDest>
+      <_MBDescribe Include="manifest"><Path>$(_MBTools)-describe.xml</Path></_MBDescribe>
+      <_MBDescribeDest Include="auto">
+        <Path></Path>
+        <ComputerName>$(_MBAgentUrl)</ComputerName>
+        <UserName>$(UserName)</UserName>
+        <Password>$(Password)</Password>
+        <AuthType>NTLM</AuthType>
+        <IncludeAcls>False</IncludeAcls>
+      </_MBDescribeDest>
+      <_MBActualSource Include="filePath">
+        <Path>$(_MBRoot)\tools\actual.txt</Path>
+        <ComputerName>$(_MBAgentUrl)</ComputerName>
+        <UserName>$(UserName)</UserName>
+        <Password>$(Password)</Password>
+        <AuthType>NTLM</AuthType>
+        <IncludeAcls>False</IncludeAcls>
+      </_MBActualSource>
+      <_MBActualDest Include="filePath"><Path>$(_MBTools)-actual.txt</Path></_MBActualDest>
+    </ItemGroup>
+    <Delete Files="$(_MBTools)-actual.txt" />
+    <Message Importance="high" Text="$(_MBProfile): copying this commit's deployment scripts to $(_MBRoot)\tools on the server..." />
+    <VSMSDeploy Source="@(_MBToolSource)" Destination="@(_MBToolDest)" AllowUntrustedCertificate="$(AllowUntrustedCertificate)"
+                SkipExtraFilesOnServer="false" EnableMSDeployBackup="false" UserAgent="$(_MSDeployUserAgent)" />
+    <Message Importance="high" Text="$(_MBProfile): reading the ACTUAL server configuration (a mismatch stops the publish)..." />
+    <VSMSDeploy Source="@(_MBDescribe)" Destination="@(_MBDescribeDest)" AllowUntrustedCertificate="$(AllowUntrustedCertificate)"
+                EnableMSDeployBackup="false" UserAgent="$(_MSDeployUserAgent)" />
+    <VSMSDeploy Source="@(_MBActualSource)" Destination="@(_MBActualDest)" AllowUntrustedCertificate="$(AllowUntrustedCertificate)"
+                EnableMSDeployBackup="false" UserAgent="$(_MSDeployUserAgent)" />
+    <PropertyGroup>
+      <_MBActual>$([System.IO.File]::ReadAllText('$(_MBTools)-actual.txt').Trim())</_MBActual>
+    </PropertyGroup>
+    <Message Importance="high" Text="$(_MBActual)" />
+    <Error Condition="!$(_MBActual.Contains('RESULT    MATCH: the server is configured as $(_MBLabel).'))"
+           Text="$(_MBProfile): the server is not configured as $(_MBLabel) (see ACTUAL above). Nothing was deployed." />
+    <OnError ExecuteTargets="MopBossHistoryFailed" />
+  </Target>
+
+  <!-- 3. Build the website for this environment and check both outputs, before anything is deployed. -->
+  <Target Name="MopBossPrepareWeb" BeforeTargets="MSDeployPublish" DependsOnTargets="MopBossPublishBanner">
+    <Message Importance="high" Text="$(_MBProfile): building the website (Next.js) for $(_MBUrl)..." />
+    <Exec Command="powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MopBossRepoRoot)\deployment\iis\Build-MopBossWeb.ps1&quot; -Environment $(MopBossEnvironment) -OutputDirectory &quot;$(_MBWebOutput)&quot; -Commit $(_MBCommit)"
+          WorkingDirectory="$(MopBossRepoRoot)"
+          EnvironmentVariables="PSModulePath="
+          IgnoreStandardErrorWarningFormat="true"
+          Timeout="1800000" />
+
+    <!-- The website folder must have been built for this environment. -->
+    <PropertyGroup>
+      <_MBMarker>$([System.IO.File]::ReadAllText('$(_MBWebOutput)\mopboss-build.json'))</_MBMarker>
+    </PropertyGroup>
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(_MBMarker)', '&quot;environment&quot;:\s*&quot;$(MopBossEnvironment)&quot;')) or !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_MBMarker)', '&quot;siteUrl&quot;:\s*&quot;$(_MBUrl)&quot;'))"
+           Text="$(_MBProfile): $(_MBWebOutput) was not built for $(_MBLabel) ($(_MBUrl)). Nothing was deployed." />
+
+    <ItemGroup>
+      <_MBForbidden Include="$(PublishIntermediateOutputPath)**\*.pfx;$(PublishIntermediateOutputPath)**\*.p12;$(PublishIntermediateOutputPath)**\*.key;$(PublishIntermediateOutputPath)**\secrets.json;$(PublishIntermediateOutputPath)**\.env*;$(PublishIntermediateOutputPath)**\appsettings.Development.json;$(PublishIntermediateOutputPath)**\$(_MBNeverShips)" />
+    </ItemGroup>
+    <Error Condition="'@(_MBForbidden)' != ''" Text="$(_MBProfile): the API output contains files that must never ship to $(_MBLabel): @(_MBForbidden). Nothing was deployed." />
+    <Error Condition="!Exists('$(PublishIntermediateOutputPath)$(_MBShips)')" Text="$(_MBProfile): $(_MBShips) is missing from the API output. Nothing was deployed." />
+    <OnError ExecuteTargets="MopBossHistoryFailed" />
+  </Target>
+
+  <!-- 4. The API is deployed to <site>/api by the standard MSDeployPublish target (DeployIisAppPath). -->
+
+  <!-- 5. Deploy the website to the site root with the same server, account and certificate handling. -->
+  <Target Name="MopBossDeployWeb" AfterTargets="MSDeployPublish">
+    <NormalizeServiceUrl ServiceUrl="$(_MBServiceHost)" UseWMSVC="true" UseRemoteAgent="false" SiteName="$(_MBSite)">
+      <Output TaskParameter="ResultUrl" PropertyName="_MBWebServiceUrl" />
+    </NormalizeServiceUrl>
+    <ItemGroup>
+      <_MBWebSource Include="contentPath"><Path>$(_MBWebOutput)</Path></_MBWebSource>
+      <_MBWebDestination Include="contentPath">
+        <Path>$(_MBSite)</Path>
+        <ComputerName>$(_MBWebServiceUrl)</ComputerName>
+        <UserName>$(UserName)</UserName>
+        <Password>$(Password)</Password>
+        <AuthType>$(AuthType)</AuthType>
+        <IncludeAcls>False</IncludeAcls>
+      </_MBWebDestination>
+    </ItemGroup>
+    <Message Importance="high" Text="$(_MBProfile): deploying the website to the $(_MBSite) site root..." />
+    <VSMSDeploy Condition="'$(UseMsdeployExe)' != 'true'"
+                Source="@(_MBWebSource)"
+                Destination="@(_MBWebDestination)"
+                AllowUntrustedCertificate="$(AllowUntrustedCertificate)"
+                SkipExtraFilesOnServer="true"
+                EnableMSDeployAppOffline="true"
+                EnableMSDeployBackup="false"
+                WhatIf="$(FilePreview)"
+                RetryAttempts="$(RetryAttemptsForDeployment)"
+                RetryInterval="$(RetryIntervalForDeployment)"
+                UserAgent="$(_MSDeployUserAgent)" />
+    <MSdeploy Condition="'$(UseMsdeployExe)' == 'true'"
+              Verb="sync"
+              WhatIf="$(FilePreview)"
+              Source="@(_MBWebSource)"
+              Destination="@(_MBWebDestination)"
+              EnableRule="DoNotDeleteRule;AppOffline"
+              AllowUntrusted="$(AllowUntrustedCertificate)"
+              RetryAttempts="$(RetryAttemptsForDeployment)"
+              RetryInterval="$(RetryIntervalForDeployment)"
+              UserAgent="$(_MSDeployUserAgent)"
+              ExePath="$(MSDeployPath)" />
+
+    <!-- Empty the runtime page cache: an empty folder synced without DoNotDeleteRule, limited to
+         .next\server\route-cache, with the website offline meanwhile so no process refills it. -->
+    <PropertyGroup>
+      <_MBEmptyDir>$(MSBuildProjectDirectory)\obj\mopboss-empty</_MBEmptyDir>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_MBEmptyDir)" />
+    <MakeDir Directories="$(_MBEmptyDir)" />
+    <ItemGroup>
+      <_MBCacheSource Include="contentPath"><Path>$(_MBEmptyDir)</Path></_MBCacheSource>
+      <_MBCacheDestination Include="contentPath">
+        <Path>$(_MBSite)/.next/server/route-cache</Path>
+        <ComputerName>$(_MBWebServiceUrl)</ComputerName>
+        <UserName>$(UserName)</UserName>
+        <Password>$(Password)</Password>
+        <AuthType>$(AuthType)</AuthType>
+        <IncludeAcls>False</IncludeAcls>
+      </_MBCacheDestination>
+    </ItemGroup>
+    <Message Importance="high" Text="$(_MBProfile): emptying the website's page cache (.next\server\route-cache)..." />
+    <VSMSDeploy Condition="'$(UseMsdeployExe)' != 'true'"
+                Source="@(_MBCacheSource)"
+                Destination="@(_MBCacheDestination)"
+                AllowUntrustedCertificate="$(AllowUntrustedCertificate)"
+                SkipExtraFilesOnServer="false"
+                EnableMSDeployAppOffline="true"
+                EnableMSDeployBackup="false"
+                WhatIf="$(FilePreview)"
+                RetryAttempts="$(RetryAttemptsForDeployment)"
+                RetryInterval="$(RetryIntervalForDeployment)"
+                UserAgent="$(_MSDeployUserAgent)" />
+    <MSdeploy Condition="'$(UseMsdeployExe)' == 'true'"
+              Verb="sync"
+              WhatIf="$(FilePreview)"
+              Source="@(_MBCacheSource)"
+              Destination="@(_MBCacheDestination)"
+              EnableRule="AppOffline"
+              AllowUntrusted="$(AllowUntrustedCertificate)"
+              RetryAttempts="$(RetryAttemptsForDeployment)"
+              RetryInterval="$(RetryIntervalForDeployment)"
+              UserAgent="$(_MSDeployUserAgent)"
+              ExePath="$(MSDeployPath)" />
+
+    <WriteLinesToFile Condition="'$(FilePreview)' != 'true'" File="$(MopBossHistoryFile)" Encoding="UTF-8"
+                      Lines="| $([System.DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm:ss')) | $(_MBLabel) | Publish ($(_MBProfile)) | $(_MBCommit) | API $(_MBSite)/api, website $(_MBSite), migrations: none | Succeeded |" />
+    <Message Importance="high" Text="$(_MBProfile): API and website deployed to $(_MBLabel). $(_MBUrl) (recorded in $(MopBossHistoryFile))" />
+    <OnError ExecuteTargets="MopBossHistoryFailed" />
+  </Target>
+
+  <Target Name="MopBossHistoryFailed">
+    <WriteLinesToFile Condition="'$(_MBLabel)' != '' and Exists('$(MopBossHistoryFile)')" File="$(MopBossHistoryFile)" Encoding="UTF-8" ContinueOnError="true"
+                      Lines="| $([System.DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm:ss')) | $(_MBLabel) | Publish ($(_MBProfile)) | $(_MBCommit) | stopped before completion, see the publish output | FAILED |" />
+  </Target>
+</Project>

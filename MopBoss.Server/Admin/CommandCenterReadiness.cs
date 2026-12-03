@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using MopBoss.Server.Configuration;
 using MopBoss.Server.Data;
 
 namespace MopBoss.Server.Admin;
@@ -15,6 +16,11 @@ public enum CommandCenterState
     AccessDenied,
     /// <summary>The database could not be reached, or did not answer in time.</summary>
     Unreachable,
+    /// <summary>
+    /// The server says this connection is in a database other than the one this environment
+    /// must use (MB-Dev for development, MB-Prod for production). Never treated as ready.
+    /// </summary>
+    WrongDatabase,
 }
 
 /// <summary>
@@ -26,7 +32,8 @@ public enum CommandCenterState
 /// migrations, and one check never takes longer than <see cref="DefaultCheckTimeout"/>.
 /// </summary>
 public sealed class CommandCenterReadiness(
-    IServiceScopeFactory scopes, TimeProvider clock, ILogger<CommandCenterReadiness> logger, TimeSpan? checkTimeout = null)
+    IServiceScopeFactory scopes, TimeProvider clock, ILogger<CommandCenterReadiness> logger, TimeSpan? checkTimeout = null,
+    string? expectedDatabase = null)
 {
     public static readonly TimeSpan DefaultCheckTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan RecheckAfter = TimeSpan.FromSeconds(15);
@@ -78,7 +85,29 @@ public sealed class CommandCenterReadiness(
             // One plain sign-in first, outside EF's retry policy (which retries "login failed"),
             // so a wrong password or missing permission is reported at once as what it is.
             await using (var probe = new SqlConnection(db.Database.GetConnectionString()))
+            {
                 await probe.OpenAsync(timeout.Token).WaitAsync(_checkTimeout, ct);
+
+                // The database the server says this connection is in must be exactly the one this
+                // environment may use. The connection string was checked at startup; this checks
+                // what the server actually did with it.
+                var expected = expectedDatabase ?? StartupValidation.ExpectedDatabase(
+                    scope.ServiceProvider.GetRequiredService<IHostEnvironment>().EnvironmentName);
+                if (expected is not null)
+                {
+                    await using var which = probe.CreateCommand();
+                    which.CommandText = "SELECT DB_NAME()";
+                    var actual = await which.ExecuteScalarAsync(timeout.Token).WaitAsync(_checkTimeout, ct) as string;
+                    if (!string.Equals(actual, expected, StringComparison.Ordinal))
+                    {
+                        logger.LogCritical(
+                            "The Command Center is switched off: this environment must use {Expected}, but the database " +
+                            "server reports {Actual}. Check the connection string in the server's settings file.",
+                            expected, actual ?? "(none)");
+                        return CommandCenterState.WrongDatabase;
+                    }
+                }
+            }
             var pending = (await db.Database.GetPendingMigrationsAsync(timeout.Token).WaitAsync(_checkTimeout, ct)).Count();
             if (pending == 0) return CommandCenterState.Ready;
             logger.LogError(
@@ -126,6 +155,10 @@ public static class CommandCenterReadinessMiddleware
     public const string DatabaseDown =
         "The Command Center can't reach its database right now. Please try again in a few minutes.";
 
+    public const string WrongDatabase =
+        "The Command Center is switched off because it is connected to the wrong database for this site. " +
+        "Ask whoever looks after your website to check the server's database settings.";
+
     public const string DatabaseAccess =
         "The Command Center can't sign in to its database. Ask whoever looks after your website " +
         "to check the database account and its permissions, then try again.";
@@ -153,6 +186,7 @@ public static class CommandCenterReadinessMiddleware
                 {
                     CommandCenterState.NotSetUp => NotSetUp,
                     CommandCenterState.AccessDenied => DatabaseAccess,
+                    CommandCenterState.WrongDatabase => WrongDatabase,
                     _ => DatabaseDown,
                 });
                 return;
