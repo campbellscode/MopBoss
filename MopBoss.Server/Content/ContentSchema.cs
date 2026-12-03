@@ -66,6 +66,31 @@ public static partial class ContentSchema
         return result;
     }
 
+    /// <summary>
+    /// For restoring an earlier version: keeps only the fields that can still be edited, so
+    /// retired fields (such as the online-quote wording replaced by the contact-first paths)
+    /// never come back, while everything else in that version is restored. Returns the body
+    /// unchanged for structured documents and anything not in the expected shape (validation
+    /// then decides), and how many fields were left out.
+    /// </summary>
+    public static (JsonElement Body, int Retired) WithoutRetiredFields(string key, JsonElement body)
+    {
+        if (!Fields.Value.TryGetValue(key, out var doc) || body.ValueKind != JsonValueKind.Object
+            || !body.TryGetProperty("fields", out var fields) || fields.ValueKind != JsonValueKind.Object)
+            return (body, 0);
+        var kept = new JsonObject();
+        var retired = 0;
+        foreach (var p in fields.EnumerateObject())
+        {
+            if (doc.Fields.ContainsKey(p.Name)) kept[p.Name] = JsonNode.Parse(p.Value.GetRawText());
+            else retired++;
+        }
+        if (retired == 0) return (body, 0);
+        var copy = JsonNode.Parse(body.GetRawText())!.AsObject();
+        copy["fields"] = kept;
+        return (JsonDocument.Parse(copy.ToJsonString()).RootElement.Clone(), retired);
+    }
+
     public static ValidationOutcome Validate(string key, JsonElement body)
     {
         if (body.ValueKind != JsonValueKind.Object) return ValidationOutcome.Fail("The content isn't in the expected shape.");

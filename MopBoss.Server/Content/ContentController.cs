@@ -199,9 +199,12 @@ public class ContentController(MopBossDbContext db, TimeProvider clock, AuditLog
         var source = await db.ContentRevisions.AsNoTracking().SingleOrDefaultAsync(r => r.DocumentKey == key && r.Version == version
             && (r.State == RevisionState.Published || r.State == RevisionState.Superseded));
         if (source is null) return NotFound();
-        var result = await SaveDraft(key, new SaveDraftRequest(JsonDocument.Parse(source.BodyJson).RootElement.Clone(), request.Token));
+        // Fields that can no longer be edited (retired wording) are left out; the rest is restored.
+        var (body, retired) = ContentSchema.WithoutRetiredFields(key, JsonDocument.Parse(source.BodyJson).RootElement.Clone());
+        var result = await SaveDraft(key, new SaveDraftRequest(body, request.Token));
         if (result.Result is null)
-            await audit.WriteAsync("content.restore", true, targetType: "Content", targetId: key, summary: $"v{version} copied into the draft");
+            await audit.WriteAsync("content.restore", true, targetType: "Content", targetId: key,
+                summary: $"v{version} copied into the draft" + (retired > 0 ? $"; {retired} retired field(s) left out" : ""));
         return result;
     }
 

@@ -42,6 +42,43 @@ public class AdminContentTests(SqlServerFixture sql)
     }
 
     [Fact]
+    public async Task Restoring_a_version_from_before_contact_first_restores_her_edits_but_never_the_retired_quote_wording()
+    {
+        var (factory, owner) = await SignedInAsync();
+        await using var _ = factory;
+        // A version published before the contact-first change: one edit to a field that still
+        // exists, and quote wording under paths that were retired.
+        factory.Db(db =>
+        {
+            db.ContentRevisions.Add(new ContentRevision
+            {
+                DocumentKey = "home",
+                Version = 1,
+                State = RevisionState.Superseded,
+                BodyJson = JsonSerializer.Serialize(Fields(
+                    ("home.hero.mess", "clutter"),
+                    ("home.hero.lead.mobile", "Get an instant online quote in 60 seconds"),
+                    ("home.how.steps.0.title", "Get your quote online"))),
+                CreatedAtUtc = DateTimeOffset.UtcNow.AddMonths(-1),
+                UpdatedAtUtc = DateTimeOffset.UtcNow.AddMonths(-1),
+                PublishedAtUtc = DateTimeOffset.UtcNow.AddMonths(-1),
+            });
+            return db.SaveChanges();
+        });
+
+        var restored = await owner.PostAsync("/api/admin/content/home/history/1/restore", new { token = (string?)null });
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        var fields = (await Json(restored)).GetProperty("draft").GetProperty("body").GetProperty("fields");
+        Assert.Equal("clutter", fields.GetProperty("home.hero.mess").GetString());
+        Assert.DoesNotContain("quote", fields.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        Assert.Single(fields.EnumerateObject());
+
+        // The history itself is untouched, and the audit says what was left out.
+        Assert.Contains("instant online quote", factory.Db(db => db.ContentRevisions.Single(r => r.DocumentKey == "home" && r.Version == 1).BodyJson));
+        Assert.Contains("2 retired field(s) left out", factory.Db(db => db.AdminAuditEvents.Single(e => e.Action == "content.restore").Summary));
+    }
+
+    [Fact]
     public void Business_info_fields_validate_emails_phones_https_links_and_choices()
     {
         static string? Check(string path, string value) =>
