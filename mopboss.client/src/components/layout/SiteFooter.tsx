@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import logo from '@/assets/brand/mopboss-logo.png';
+import logo from '@/assets/brand/mopboss-logo-transparent.webp';
 import { AuditOnly } from '@/components/content/Placeholder';
 import { ContactFacts } from '@/components/content/ContactFacts';
 import { Eyebrow, Medallion } from '@/components/ui';

@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import logo from '@/assets/brand/mopboss-logo.png';
+import logo from '@/assets/brand/mopboss-logo-transparent.webp';
 import {
   ArrowRight,
   BossLink,
