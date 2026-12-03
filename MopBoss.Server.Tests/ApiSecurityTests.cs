@@ -21,8 +21,8 @@ public class ApiSecurityTests : IDisposable
 
     private Task<HttpResponseMessage> Post(HttpContent content, Action<HttpRequestMessage>? tweak = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/quote") { Content = content };
-        request.Headers.Add(QuotesController.IdempotencyHeader, Guid.NewGuid().ToString());
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/inquiries") { Content = content };
+        request.Headers.Add(InquiriesController.IdempotencyHeader, Guid.NewGuid().ToString());
         tweak?.Invoke(request);
         return _client.SendAsync(request);
     }
@@ -39,8 +39,8 @@ public class ApiSecurityTests : IDisposable
     [Fact]
     public async Task Rejects_oversized_bodies()
     {
-        var huge = new string('x', QuotesController.MaxBodyBytes + 1024);
-        var response = await Post(JsonContent.Create(Payloads.Valid(notes: huge)));
+        var huge = new string('x', InquiriesController.MaxBodyBytes + 1024);
+        var response = await Post(JsonContent.Create(Payloads.Valid(message: huge)));
         // The in-process TestServer does not apply body-size limits, so here the length
         // validation answers 400. KestrelLimitsTests proves 413 through a real server.
         Assert.Contains(response.StatusCode, new[] { HttpStatusCode.RequestEntityTooLarge, HttpStatusCode.BadRequest });
@@ -61,12 +61,12 @@ public class ApiSecurityTests : IDisposable
     [Fact]
     public async Task Ignores_spoofed_forwarded_for_headers_when_no_proxy_is_trusted()
     {
-        for (var i = 0; i <= RateLimits.QuotePermitLimit; i++)
+        for (var i = 0; i <= RateLimits.InquiryPermitLimit; i++)
         {
             var response = await Post(
                 JsonContent.Create(Payloads.Valid(name: $"Person {i}")),
                 r => r.Headers.Add("X-Forwarded-For", $"203.0.113.{i}"));
-            if (i < RateLimits.QuotePermitLimit) Assert.True(response.IsSuccessStatusCode);
+            if (i < RateLimits.InquiryPermitLimit) Assert.True(response.IsSuccessStatusCode);
             else
             {
                 Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
@@ -95,8 +95,8 @@ public class ApiSecurityTests : IDisposable
     [Fact]
     public async Task Offers_no_endpoint_to_read_or_change_quotes()
     {
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _client.GetAsync("/api/quote")).StatusCode);
-        var put = await _client.PutAsync("/api/quote", JsonContent.Create(new { status = "Completed" }));
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _client.GetAsync("/api/inquiries")).StatusCode);
+        var put = await _client.PutAsync("/api/inquiries", JsonContent.Create(new { status = "Completed" }));
         Assert.Equal(HttpStatusCode.MethodNotAllowed, put.StatusCode);
     }
 }

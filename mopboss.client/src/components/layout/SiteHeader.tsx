@@ -2,14 +2,16 @@ import Image from 'next/image';
 import Link from 'next/link';
 import logo from '@/assets/brand/mopboss-logo.png';
 import { BossLink, PhoneIcon } from '@/components/ui';
-import { brand, business, nav, telHref } from '@/content';
+import { brand, nav } from '@/content';
 import type { PageKey } from './PageShell';
 import styles from './SiteHeader.module.css';
+import { site } from '@/content/site';
 
 const cx = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' ');
 
 /** Sticky site header. On the homepage at phone widths it becomes the compact bar with a phone pill. */
-export function SiteHeader({ page }: { page: PageKey }) {
+export async function SiteHeader({ page }: { page: PageKey }) {
+  const { business, telHref } = await site();
   const isHome = page === 'home';
   const links = [...nav.main, isHome ? nav.homeExtra : nav.homeLink];
 
@@ -43,8 +45,8 @@ export function SiteHeader({ page }: { page: PageKey }) {
             {isHome ? <PhoneIcon /> : null}
             {business.phone.display}
           </a>
-          <BossLink href={nav.quote.href} size="sm" className={styles.quoteCta}>
-            {nav.quote.label}
+          <BossLink href={nav.contact.href} size="sm" className={styles.quoteCta}>
+            {nav.contact.label}
           </BossLink>
         </div>
       </div>

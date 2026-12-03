@@ -20,7 +20,7 @@ public enum DeliveryResult
     Suppressed,
 }
 
-/// <summary>Tells Linda that a new quote request arrived.</summary>
+/// <summary>Tells Linda that a new customer inquiry arrived.</summary>
 public interface IQuoteNotifier
 {
     /// <param name="messageId">Stable per notification, so a resend carries the same Message-ID.</param>
@@ -37,13 +37,13 @@ public class LoggingQuoteNotifier(ILogger<LoggingQuoteNotifier> logger) : IQuote
     public Task<DeliveryResult> NotifyAsync(QuoteRequest request, string messageId, CancellationToken cancellationToken)
     {
         logger.LogWarning(
-            "NOT EMAILED: SMTP is not configured, so quote {Reference} was only logged (status Suppressed).",
+            "NOT EMAILED: SMTP is not configured, so inquiry {Reference} was only logged (status Suppressed).",
             request.Reference);
         return Task.FromResult(DeliveryResult.Suppressed);
     }
 }
 
-/// <summary>Emails Linda a plain-text summary of each request over SMTP (MailKit).</summary>
+/// <summary>Emails Linda a plain-text summary of each inquiry over SMTP (MailKit).</summary>
 public class SmtpQuoteNotifier(IOptions<SmtpOptions> options, IHostEnvironment environment) : IQuoteNotifier
 {
     public async Task<DeliveryResult> NotifyAsync(QuoteRequest request, string messageId, CancellationToken cancellationToken)
@@ -89,32 +89,48 @@ public class SmtpQuoteNotifier(IOptions<SmtpOptions> options, IHostEnvironment e
 
         var name = OneLine(r.Name);
         var prefix = isProduction ? "" : "[TEST] ";
-        message.Subject = $"{prefix}New quote request {r.Reference}: {OneLine(r.Service)} for {name}";
+        message.Subject = $"{prefix}New Customer Inquiry {r.Reference}: {OneLine(r.Service)} from {name}";
 
         var body = new StringBuilder();
         if (!isProduction)
             body.AppendLine("TEST MESSAGE (not Production). Do not contact this customer from this email;")
                 .AppendLine("Reply-To has been removed on purpose.")
                 .AppendLine();
-        body.AppendLine($"New quote request from the Mop Boss website ({r.CreatedAtUtc:yyyy-MM-dd HH:mm} UTC).")
+        body.AppendLine($"New Customer Inquiry from the Mop Boss website ({r.CreatedAtUtc:yyyy-MM-dd HH:mm} UTC).")
             .AppendLine($"Reference: {r.Reference}")
             .AppendLine()
-            .AppendLine($"Service:   {r.Service}")
-            .AppendLine($"Property:  {r.Property}")
-            .AppendLine($"Size:      {r.Bedrooms} bed, {r.Bathrooms} bath, {r.SquareFeet}")
-            .AppendLine($"Frequency: {r.Frequency}")
+            .AppendLine($"Name:              {name}")
+            .AppendLine($"Phone:             {r.Phone ?? "-"}")
+            .AppendLine($"Email:             {r.Email ?? "-"}")
+            .AppendLine($"Preferred contact: {PreferredContactLine(r)}")
+            .AppendLine($"Location:          {OneLine(r.Location ?? r.Zip ?? "-")}")
+            .AppendLine($"Service:           {OneLine(r.Service)}")
             .AppendLine()
-            .AppendLine($"Name:      {name}")
-            .AppendLine($"Phone:     {r.Phone ?? "-"}")
-            .AppendLine($"Email:     {r.Email ?? "-"}")
-            .AppendLine($"ZIP:       {r.Zip ?? "-"}")
-            .AppendLine()
-            .AppendLine("Notes:")
+            .AppendLine("Message:")
             .AppendLine(string.IsNullOrWhiteSpace(r.Notes) ? "-" : r.Notes);
+
+        // Inquiries sent through the earlier quote form keep their original details.
+        if (r.Property is not null)
+            body.AppendLine()
+                .AppendLine("Sent through the earlier quote form:")
+                .AppendLine($"Property:  {r.Property}")
+                .AppendLine($"Size:      {r.Bedrooms} bed, {r.Bathrooms} bath, {r.SquareFeet}")
+                .AppendLine($"Frequency: {r.Frequency}");
+
+        body.AppendLine()
+            .AppendLine("No price or appointment has been offered. Get in touch to arrange a walkthrough.");
 
         message.Body = new TextPart("plain") { Text = body.ToString() };
         return message;
     }
+
+    private static string PreferredContactLine(QuoteRequest r) => r.PreferredContact switch
+    {
+        ContactMethods.Call => $"Call {r.Phone}",
+        ContactMethods.Text => $"Text {r.Phone}",
+        ContactMethods.Email => $"Email {r.Email}",
+        _ => "Not stated",
+    };
 
     private static string OneLine(string value) =>
         string.Join(' ', value.Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();

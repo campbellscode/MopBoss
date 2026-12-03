@@ -20,12 +20,12 @@ export const seo = {
   titleTemplate: `%s · ${business.name}`,
   home: {
     title: `${business.name} · ${ownerLine}`,
-    description: `Mop Boss is Linda Tucker, Expert Housekeeper. Professional housekeeping with boss-level standards. Request a quote in six quick taps or call ${business.phone.display}.`,
+    description: `Mop Boss is Linda Tucker, Expert Housekeeper. Professional housekeeping with boss-level standards. Get in touch to arrange a walkthrough and a personal quote, or call ${business.phone.display}.`,
   },
   services: {
     title: 'Services',
     description:
-      'Pick the clean that fits your life: residential, deep, move-in / move-out, recurring and specialty cleaning. Not sure which one? Start a quote and Linda will point you the right way.',
+      'Pick the clean that fits your life: residential, deep, move-in / move-out, recurring and specialty cleaning. Not sure which one? Get in touch and Linda will point you the right way.',
   },
   about: {
     title: 'About Linda',
@@ -37,10 +37,10 @@ export const seo = {
     description:
       'Before. After. Ahhh. Drag the mop yourself or let us sweep it for you in the Mop Boss before-and-after demo.',
   },
-  quote: {
-    title: 'Get a quote',
+  contact: {
+    title: 'Get in Touch',
     description:
-      'Request a Mop Boss cleaning quote in six quick taps. No account and no payment needed; Linda follows up with the details.',
+      'Contact Mop Boss about your home. Linda will get in touch to talk it through and arrange a walkthrough; every quote is given in person.',
   },
   ogAlt: `${business.name}: ${ownerLine}. Call ${business.phone.display}.`,
 };

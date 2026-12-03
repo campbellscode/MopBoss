@@ -17,6 +17,7 @@
 
 .footerFull .stack {
   gap: 44px;
+  container-type: inline-size; /* the wordmark sizes to this width (cqi) */
 }
 
 /* ---------- Full footer (homepage) ---------- */
@@ -118,8 +119,10 @@
   padding-top: 6px;
 }
 
+/* "MOP BOSS" is ~6.71em wide: the cqi limit keeps it on one line, with room for the outline,
+   where 13vw would outgrow the footer's maximum width. */
 .wordmark {
-  font-size: clamp(44px, 13vw, 190px);
+  font-size: clamp(44px, min(13vw, 14.7cqi), 190px);
   line-height: 0.86;
   color: #0000;
   -webkit-text-stroke: 2px var(--color-boss-pink);
@@ -225,7 +228,7 @@
   }
 
   .footerFull .wordmark {
-    font-size: 58px;
+    font-size: min(58px, 14.5cqi);
     line-height: 0.9;
     -webkit-text-stroke-width: 1.5px;
     margin-top: 8px;

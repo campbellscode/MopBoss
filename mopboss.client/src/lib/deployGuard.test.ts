@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  apiRewrites,
+  apiRoutingProblems,
   contentSecurityPolicy,
   deployProblems,
   resolveDeployment,
@@ -10,6 +12,7 @@ const production = {
   NEXT_PUBLIC_DEPLOY_ENV: 'production',
   NEXT_PUBLIC_QUOTE_API_URL: 'https://api.example.test',
   NEXT_PUBLIC_SITE_URL: 'https://www.example.test',
+  MOPBOSS_API_ROUTING: 'reverse-proxy',
 };
 const preview = {
   NEXT_PUBLIC_DEPLOY_ENV: 'preview',
@@ -39,7 +42,11 @@ describe('build guard', () => {
     // No API URL and no explicit demo: refused in every environment.
     for (const env of ['development', 'preview', 'production'])
       expect(
-        deployProblems({ NEXT_PUBLIC_DEPLOY_ENV: env, NEXT_PUBLIC_SITE_URL: 'https://a.test' }),
+        deployProblems({
+          NEXT_PUBLIC_DEPLOY_ENV: env,
+          NEXT_PUBLIC_SITE_URL: 'https://a.test',
+          MOPBOSS_API_ROUTING: 'reverse-proxy',
+        }),
       ).toEqual([expect.stringContaining('NEXT_PUBLIC_QUOTE_API_URL is not set')]);
     expect(
       deployProblems({
@@ -77,6 +84,57 @@ describe('build guard', () => {
     expect(
       deployProblems({ ...preview, NEXT_PUBLIC_QUOTE_API_URL: 'https://api.example.test' }),
     ).toEqual([]);
+  });
+});
+
+describe('same-origin /api for the Command Center', () => {
+  it('production must say how /api reaches the API', () => {
+    expect(apiRoutingProblems({}, 'production')).toEqual([
+      expect.stringContaining('MOPBOSS_API_ROUTING must be'),
+    ]);
+    expect(apiRoutingProblems({}, 'development')).toEqual([]);
+    expect(apiRoutingProblems({ MOPBOSS_API_ROUTING: 'reverse-proxy' }, 'production')).toEqual([]);
+    expect(
+      apiRoutingProblems(
+        { MOPBOSS_API_ROUTING: 'next-proxy', MOPBOSS_API_PROXY_TARGET: 'http://127.0.0.1:5096' },
+        'production',
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses ambiguous or unsafe forwarding targets', () => {
+    const bad = (e: Record<string, string>) => apiRoutingProblems(e, 'production');
+    expect(bad({ MOPBOSS_API_ROUTING: 'next-proxy' })).toHaveLength(1);
+    expect(
+      bad({ MOPBOSS_API_ROUTING: 'next-proxy', MOPBOSS_API_PROXY_TARGET: 'http://api:8080/api' }),
+    ).toHaveLength(1);
+    expect(
+      bad({ MOPBOSS_API_ROUTING: 'next-proxy', MOPBOSS_API_PROXY_TARGET: 'http://u:p@api:8080' }),
+    ).toHaveLength(1);
+    expect(
+      bad({ MOPBOSS_API_ROUTING: 'next-proxy', MOPBOSS_API_PROXY_TARGET: 'ftp://api' }),
+    ).toHaveLength(1);
+    expect(
+      bad({ MOPBOSS_API_ROUTING: 'reverse-proxy', MOPBOSS_API_PROXY_TARGET: 'http://api:8080' }),
+    ).toHaveLength(1);
+    expect(bad({ MOPBOSS_API_ROUTING: 'proxy' })).toHaveLength(1);
+    expect(
+      apiRoutingProblems({ MOPBOSS_API_PROXY_TARGET: 'http://api:8080' }, 'development'),
+    ).toHaveLength(1);
+  });
+
+  it('forwards /api and /media only in next-proxy mode', () => {
+    expect(
+      apiRewrites({
+        MOPBOSS_API_ROUTING: 'next-proxy',
+        MOPBOSS_API_PROXY_TARGET: 'http://127.0.0.1:5096/',
+      }),
+    ).toEqual([
+      { source: '/api/:path*', destination: 'http://127.0.0.1:5096/api/:path*' },
+      { source: '/media/:path*', destination: 'http://127.0.0.1:5096/media/:path*' },
+    ]);
+    expect(apiRewrites({ MOPBOSS_API_ROUTING: 'reverse-proxy' })).toEqual([]);
+    expect(apiRewrites({})).toEqual([]);
   });
 });
 
@@ -124,7 +182,17 @@ describe('security headers', () => {
   });
 
   it('adds HSTS only for production', () => {
-    expect(securityHeaders(production).map((h) => h.key)).toContain('Strict-Transport-Security');
+    const hsts = securityHeaders(production).find((h) => h.key === 'Strict-Transport-Security');
+    expect(hsts?.value).toBe('max-age=31536000'); // no includeSubDomains for now
     expect(securityHeaders({}).map((h) => h.key)).not.toContain('Strict-Transport-Security');
+  });
+
+  it('tells crawlers not to index anything but production', () => {
+    const robots = (e: Record<string, string>) =>
+      securityHeaders(e).find((h) => h.key === 'X-Robots-Tag')?.value;
+    expect(robots(production)).toBeUndefined();
+    expect(robots({ NEXT_PUBLIC_DEPLOY_ENV: 'development' })).toBe('noindex, nofollow, noarchive');
+    expect(robots({ NEXT_PUBLIC_DEPLOY_ENV: 'preview' })).toContain('noindex');
+    expect(robots({})).toContain('noindex');
   });
 });

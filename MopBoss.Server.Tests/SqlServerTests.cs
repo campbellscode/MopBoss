@@ -218,14 +218,7 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
     public async Task The_runtime_identity_template_is_enough_for_the_api_and_no_more()
     {
         var cs = await sql.NewMigratedDatabaseAsync();
-        var login = $"mb_runtime_{Guid.NewGuid():N}"[..24];
-        var password = $"Rt!{Guid.NewGuid():N}aA1";
-        var template = await File.ReadAllTextAsync(FindRepoFile("database/least-privilege.sql"));
-        var grants = template.Split('\n').Select(l => l.Trim())
-            .Where(l => l.StartsWith("GRANT ", StringComparison.Ordinal) && l.Contains("[<RUNTIME_USER>]"))
-            .Select(l => l.Replace("<RUNTIME_USER>", login)).ToList();
-        Assert.Equal(4, grants.Count);
-
+        var runtime = await sql.RuntimeLoginAsync(cs, expectedGrants: 17);
         static async Task Exec(string connectionString, string text)
         {
             await using var conn = new SqlConnection(connectionString);
@@ -233,10 +226,6 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
             await using var cmd = new SqlCommand(text, conn);
             await cmd.ExecuteNonQueryAsync();
         }
-        await Exec(new SqlConnectionStringBuilder(cs) { InitialCatalog = "master" }.ConnectionString,
-            $"CREATE LOGIN [{login}] WITH PASSWORD = '{password}', CHECK_POLICY = OFF");
-        await Exec(cs, $"CREATE USER [{login}] FOR LOGIN [{login}];\n" + string.Join("\n", grants));
-        var runtime = new SqlConnectionStringBuilder(cs) { UserID = login, Password = password }.ConnectionString;
 
         // Everything the API does, as the runtime identity.
         await using (var db = SqlServerFixture.Context(runtime))
@@ -264,6 +253,8 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
                      "DELETE FROM dbo.QuoteRequests", "DELETE FROM dbo.IdempotencyKeys",
                      "DELETE FROM dbo.NotificationOutbox", "CREATE TABLE dbo.Scratch (Id int)",
                      "ALTER TABLE dbo.QuoteRequests ADD Extra int NULL", "DELETE FROM dbo.__EFMigrationsHistory",
+                     "DELETE FROM dbo.AdminAuditEvents", "DELETE FROM dbo.QuoteActivity", "DELETE FROM dbo.ContentRevisions", "UPDATE dbo.QuoteActivity SET Text = NULL", "UPDATE dbo.AdminAuditEvents SET Succeeded = 1",
+                     "DELETE FROM dbo.AspNetUsers", "DELETE FROM dbo.AdminSessions", "INSERT INTO dbo.AspNetRoles (Id, Name) VALUES (NEWID(), 'Admin')",
                  })
         {
             var ex = await Assert.ThrowsAsync<SqlException>(() => Exec(runtime, forbidden));
@@ -351,7 +342,7 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
             // The worker waits with one warning per interval, not an exception per cycle.
             Assert.False(await worker.SchemaReadyAsync(db, settings, CancellationToken.None));
             Assert.False(await worker.SchemaReadyAsync(db, settings, CancellationToken.None));
-            Assert.Contains("4 pending migration(s)", Assert.Single(log.Warnings));
+            Assert.Contains($"{db.Database.GetMigrations().Count()} pending migration(s)", Assert.Single(log.Warnings));
             Assert.Empty(log.Errors);
             clock.Advance(TimeSpan.FromMinutes(61));
             Assert.False(await worker.SchemaReadyAsync(db, settings, CancellationToken.None));
@@ -390,14 +381,49 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
     }
 
     [Fact]
-    public async Task Stores_the_quote_and_its_notification_in_one_transaction()
+    public async Task The_deployment_schema_check_passes_only_on_an_exact_match_and_changes_nothing()
+    {
+        static async Task<(int Exit, string Output)> Run(string connectionString)
+        {
+            await using var services = new ServiceCollection()
+                .AddDbContext<MopBossDbContext>(o => o.UseSqlServer(connectionString))
+                .BuildServiceProvider();
+            var output = new StringWriter();
+            return (await SchemaCommand.RunAsync(services, output), output.ToString());
+        }
+
+        var current = await sql.NewMigratedDatabaseAsync();
+        var ok = await Run(current);
+        Assert.Equal(0, ok.Exit);
+        Assert.Contains("Schema matches this build.", ok.Output);
+        Assert.DoesNotContain("Password", ok.Output, StringComparison.OrdinalIgnoreCase);
+
+        var behind = sql.NewDatabase();
+        await using (var db = SqlServerFixture.Context(behind))
+            await db.Database.GetService<IMigrator>().MigrateAsync("20261127155840_QuoteLifecycleAndNotificationOutbox");
+        var pending = await Run(behind);
+        Assert.Equal(SchemaCommand.Mismatch, pending.Exit);
+        Assert.Contains("not applied to the database", pending.Output);
+        await using (var db = SqlServerFixture.Context(behind))
+            Assert.NotEmpty(await db.Database.GetPendingMigrationsAsync()); // never migrated by the check
+
+        await using (var db = SqlServerFixture.Context(current))
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ('29991231000000_FromANewerBuild', '10.0.0')");
+        var ahead = await Run(current);
+        Assert.Equal(SchemaCommand.Mismatch, ahead.Exit);
+        Assert.Contains("applied but unknown to this build: 29991231000000_FromANewerBuild", ahead.Output);
+    }
+
+    [Fact]
+    public async Task Stores_the_inquiry_and_its_notification_in_one_transaction()
     {
         var cs = await sql.NewMigratedDatabaseAsync();
         await using (var db = SqlServerFixture.Context(cs))
         {
-            // Bypass API validation: the database check constraint rejects 12 bedrooms.
+            // Bypass API validation: the database check constraint rejects an unknown contact method.
             await Assert.ThrowsAsync<DbUpdateException>(
-                () => Service(db).SubmitAsync(Payloads.Dto(bedrooms: 12), Guid.NewGuid(), CancellationToken.None));
+                () => Service(db).SubmitAsync(Payloads.Dto(preferredContact: "Fax"), Guid.NewGuid(), CancellationToken.None));
         }
 
         await using var check = SqlServerFixture.Context(cs);
@@ -604,13 +630,13 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
             b.UseSetting("Notifications:MaxDelaySeconds", "2");
         });
         using var client = factory.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/quote") { Content = JsonContent.Create(Payloads.Valid()) };
-        request.Headers.Add(QuotesController.IdempotencyHeader, Guid.NewGuid().ToString());
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/inquiries") { Content = JsonContent.Create(Payloads.Valid()) };
+        request.Headers.Add(InquiriesController.IdempotencyHeader, Guid.NewGuid().ToString());
 
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        var reference = (await response.Content.ReadFromJsonAsync<QuotesController.QuoteAccepted>())!.Reference;
+        var reference = (await response.Content.ReadFromJsonAsync<InquiriesController.InquiryAccepted>())!.Reference;
 
         var deadline = DateTime.UtcNow.AddSeconds(30);
         NotificationOutbox? row = null;
@@ -626,5 +652,6 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
         Assert.Equal(2, row.Attempts);
         var email = Assert.Single(smtp.Messages);
         Assert.Contains(reference, email.Subject);
+        Assert.StartsWith("[TEST] New Customer Inquiry ", email.Subject);
     }
 }

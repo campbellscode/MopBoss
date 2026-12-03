@@ -2,7 +2,7 @@ import { resolveDeployment } from './deployGuard';
 
 /**
  * Build-time deployment settings (inlined by Next.js, so each variable is named in full).
- * See .env.example and deployGuard.ts. Missing or invalid settings fail closed: the quote
+ * See .env.example and deployGuard.ts. Missing or invalid settings fail closed: the contact
  * form reports "unavailable" and never pretends to send.
  */
 export const deployment = resolveDeployment({

@@ -1,8 +1,11 @@
 import type { NextConfig } from 'next';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
-import { deployProblems, securityHeaders } from './src/lib/deployGuard';
+import { adminHeaders, apiRewrites, deployProblems, securityHeaders } from './src/lib/deployGuard';
 
 const nextConfig: NextConfig = {
+  // Deployment builds (deployment/iis) ask for a self-contained server: server.js plus
+  // only the node_modules files it uses. Other builds (CI, browser tests) keep `next start`.
+  output: process.env.MOPBOSS_NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
@@ -13,8 +16,24 @@ const nextConfig: NextConfig = {
   async headers() {
     // The CSP blocks the eval that the development server's hot reload needs, so the
     // security headers apply to production builds (`next build` + `next start`) only.
-    if (process.env.NODE_ENV !== 'production') return [];
-    return [{ source: '/:path*', headers: securityHeaders(process.env) }];
+    // Command Center pages are private in every mode.
+    const admin = [
+      { source: '/admin', headers: adminHeaders },
+      { source: '/admin/:path*', headers: adminHeaders },
+    ];
+    if (process.env.NODE_ENV !== 'production') return admin;
+    return [{ source: '/:path*', headers: securityHeaders(process.env) }, ...admin];
+  },
+  async redirects() {
+    // The online quote form became a contact page: old links and bookmarks still work.
+    return [
+      { source: '/quote', destination: '/contact', permanent: true },
+      { source: '/quote/:path*', destination: '/contact', permanent: true },
+    ];
+  },
+  async rewrites() {
+    // Same-origin /api for the Command Center (see apiRoutingProblems in deployGuard.ts).
+    return apiRewrites(process.env);
   },
 };
 

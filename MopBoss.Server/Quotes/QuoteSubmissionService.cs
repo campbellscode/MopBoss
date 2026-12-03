@@ -23,20 +23,20 @@ public enum SubmissionOutcome
 public record SubmissionResult(SubmissionOutcome Outcome, string? Reference);
 
 /// <summary>
-/// Stores quote requests exactly once.
+/// Stores customer inquiries exactly once.
 ///
-/// Same key: a key, once accepted, always maps to the same quote. The same request with
+/// Same key: a key, once accepted, always maps to the same inquiry. The same request with
 /// that key is a replay (same reference); a different request with it is a conflict.
 /// This holds forever, including for keys answered as duplicates.
 ///
 /// Different keys: an identical request (same details) within <see cref="DuplicateWindow"/>
-/// returns the existing quote, and its key is recorded against that quote. After the
+/// returns the existing inquiry, and its key is recorded against it. After the
 /// window, an identical request is a new inquiry: customers may book the same clean again.
 ///
 /// Concurrency (SQL Server): the duplicate check and the insert run in one transaction
 /// that holds an application lock named after the request hash, so identical requests
 /// are serialised and distinct inquiries never wait for each other. Same-key races on
-/// different requests are settled by the IdempotencyKeys primary key. The quote, its
+/// different requests are settled by the IdempotencyKeys primary key. The inquiry, its
 /// outbox row and its key are committed together.
 /// </summary>
 public class QuoteSubmissionService(
@@ -48,8 +48,12 @@ public class QuoteSubmissionService(
     private const int MaxReferenceAttempts = 5;
     private const int LockTimeoutMs = 15_000;
 
+    /// <summary>The stored answer for this key and request, if it was accepted before.</summary>
+    public Task<SubmissionResult?> FindReplayAsync(InquiryDto dto, Guid idempotencyKey, CancellationToken ct) =>
+        FindByKeyAsync(idempotencyKey, dto.ComputeHash(), ct);
+
     public async Task<SubmissionResult> SubmitAsync(
-        QuoteRequestDto dto, Guid idempotencyKey, CancellationToken cancellationToken)
+        InquiryDto dto, Guid idempotencyKey, CancellationToken cancellationToken)
     {
         var hash = dto.ComputeHash();
         for (var attempt = 1; ; attempt++)
@@ -77,7 +81,7 @@ public class QuoteSubmissionService(
     }
 
     private async Task<SubmissionResult> SubmitInTransactionAsync(
-        QuoteRequestDto dto, Guid key, string hash, CancellationToken ct)
+        InquiryDto dto, Guid key, string hash, CancellationToken ct)
     {
         db.ChangeTracker.Clear(); // a retried execution starts clean
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
@@ -88,7 +92,7 @@ public class QuoteSubmissionService(
     }
 
     /// <summary>The decision and the writes. In a transaction holding the request lock on SQL Server.</summary>
-    private async Task<SubmissionResult> SubmitCoreAsync(QuoteRequestDto dto, Guid key, string hash, CancellationToken ct)
+    private async Task<SubmissionResult> SubmitCoreAsync(InquiryDto dto, Guid key, string hash, CancellationToken ct)
     {
         var replay = await FindByKeyAsync(key, hash, ct);
         if (replay is not null) return replay;
@@ -102,7 +106,7 @@ public class QuoteSubmissionService(
             .FirstOrDefaultAsync(ct);
         if (recent is not null)
         {
-            // Record the new key against the existing quote so retries with it are stable.
+            // Record the new key against the existing inquiry so retries with it are stable.
             db.IdempotencyKeys.Add(new IdempotencyKey
             {
                 Key = key,
@@ -116,27 +120,27 @@ public class QuoteSubmissionService(
             return new SubmissionResult(SubmissionOutcome.Duplicate, recent.Reference);
         }
 
-        var quote = Build(dto, hash, now);
-        db.QuoteRequests.Add(quote);
+        var inquiry = Build(dto, hash, now);
+        db.QuoteRequests.Add(inquiry);
         db.IdempotencyKeys.Add(new IdempotencyKey
         {
             Key = key,
-            QuoteRequestId = quote.Id,
+            QuoteRequestId = inquiry.Id,
             PayloadHash = hash,
             CreatedAtUtc = now,
         });
         db.NotificationOutbox.Add(new NotificationOutbox
         {
             Id = Guid.NewGuid(),
-            QuoteRequestId = quote.Id,
+            QuoteRequestId = inquiry.Id,
             Status = NotificationStatus.Pending,
             NextAttemptAtUtc = now,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
         });
         await db.SaveChangesAsync(ct);
-        logger.LogInformation("Stored quote {Reference}; notification queued.", quote.Reference);
-        return new SubmissionResult(SubmissionOutcome.Created, quote.Reference);
+        logger.LogInformation("Stored inquiry {Reference}; notification queued.", inquiry.Reference);
+        return new SubmissionResult(SubmissionOutcome.Created, inquiry.Reference);
     }
 
     /// <summary>
@@ -167,7 +171,7 @@ public class QuoteSubmissionService(
             : new SubmissionResult(SubmissionOutcome.KeyConflict, null);
     }
 
-    private static QuoteRequest Build(QuoteRequestDto dto, string hash, DateTimeOffset now) => new()
+    private static QuoteRequest Build(InquiryDto dto, string hash, DateTimeOffset now) => new()
     {
         Id = Guid.NewGuid(),
         Reference = QuoteReference.Create(),
@@ -175,17 +179,14 @@ public class QuoteSubmissionService(
         CreatedAtUtc = now,
         UpdatedAtUtc = now,
         PayloadHash = hash,
-        Service = dto.Service,
-        Property = dto.Property,
-        Bedrooms = dto.Bedrooms,
-        Bathrooms = dto.Bathrooms,
-        SquareFeet = dto.SquareFeet,
-        Frequency = dto.Frequency,
-        Name = dto.Contact.Name.Trim(),
-        Phone = Clean(dto.Contact.Phone),
-        Email = Clean(dto.Contact.Email),
-        Zip = Clean(dto.Contact.Zip),
-        Notes = Clean(dto.Notes),
+        Service = dto.Service ?? dto.ServiceKey,
+        ServiceKey = dto.ServiceKey,
+        Name = dto.Name.Trim(),
+        Phone = Clean(dto.Phone),
+        Email = Clean(dto.Email),
+        PreferredContact = dto.PreferredContact,
+        Location = Clean(dto.Location),
+        Notes = Clean(dto.Message),
     };
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

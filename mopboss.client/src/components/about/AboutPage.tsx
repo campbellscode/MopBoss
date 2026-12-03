@@ -14,19 +14,10 @@ import {
 } from '@/components/ui';
 import { MopFringe } from '@/components/ui/MopFringe';
 import { SpinRing } from '@/components/ui/SpinRing';
-import {
-  aboutPage,
-  bossTreatment,
-  brand,
-  business,
-  callLinda,
-  contentAudit,
-  linda,
-  nav,
-  ownerLine,
-  telHref,
-} from '@/content';
+import { bossTreatment, brand, contentAudit, nav, ownerLine } from '@/content';
 import styles from './AboutPage.module.css';
+import { site } from '@/content/site';
+import { RichText } from '@/components/content/RichText';
 
 const cx = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' ');
 
@@ -34,7 +25,8 @@ type StoryKey = 'howStarted' | 'experience' | 'whatSheLoves';
 const storyKeys: StoryKey[] = ['howStarted', 'experience', 'whatSheLoves'];
 
 /** "Told in her words." Omitted entirely until Linda's story exists (shown in audit mode). */
-function Story() {
+async function Story() {
+  const { aboutPage, linda } = await site();
   const { story } = aboutPage;
   const anyStory = !!linda.pullQuote || storyKeys.some((k) => !!linda[k]);
   if (!anyStory && !contentAudit) return null;
@@ -73,7 +65,7 @@ function Story() {
               linda[key] ? (
                 <div key={key} className={styles.tile}>
                   <h3 className={styles.tileTitle}>{story.tileHeadings[key]}</h3>
-                  <p>{linda[key]}</p>
+                  <RichText text={linda[key]!} />
                 </div>
               ) : (
                 <PlaceholderNote
@@ -93,7 +85,8 @@ function Story() {
 }
 
 /** /about: Linda, the Boss Standard and one direct line. */
-export function AboutPage() {
+export async function AboutPage() {
+  const { aboutPage, business, callLinda, linda, telHref } = await site();
   const { standard, contact } = aboutPage;
   const hasPhoto = !!linda.photo;
   return (
@@ -110,7 +103,7 @@ export function AboutPage() {
             />
             <p className={styles.lead}>{aboutPage.lead}</p>
             <div className={styles.heroCtas}>
-              <BossLink href={nav.quote.href}>
+              <BossLink href={nav.contact.href}>
                 {bossTreatment} <ArrowRight />
               </BossLink>
               <GhostLink href={telHref} size="tall">

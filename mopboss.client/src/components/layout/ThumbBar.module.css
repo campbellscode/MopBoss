@@ -9,10 +9,11 @@
     bottom: 0;
     z-index: 45;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     gap: 2px;
-    padding: 8px 8px 14px;
-    padding-bottom: max(14px, env(safe-area-inset-bottom));
+    /* Equal white space above and below the quote button and its shadow; same 80px bar as before. */
+    padding: 3.5px 8px;
+    padding-bottom: max(3.5px, env(safe-area-inset-bottom));
     background: var(--color-white);
     border-top: var(--rule);
   }
@@ -39,7 +40,7 @@
   flex: none;
   width: 96px;
   height: 66px;
-  margin: -22px 4px 0;
+  margin: 0 4px 5px; /* the bottom margin is the shadow's 5px, so centring includes it */
   border-radius: var(--radius-pill);
   background: var(--color-boss-pink);
   border: var(--outline);

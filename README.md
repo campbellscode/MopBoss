@@ -5,7 +5,7 @@ Marketing site and quote-request API for **Mop Boss** (Linda Tucker, Expert Hous
 | Folder | What it is |
 | --- | --- |
 | `mopboss.client/` | The website: Next.js 16 (App Router), TypeScript, CSS Modules, statically prerendered |
-| `MopBoss.Server/` | ASP.NET Core 10 API: validates quote requests, stores them in SQL Server (MB-Dev / MB-Prod) with a notification outbox, and a background worker emails Linda |
+| `MopBoss.Server/` | ASP.NET Core 10 API: validates customer inquiries from the contact form, stores them in SQL Server (MB-Dev / MB-Prod) with a notification outbox, and a background worker emails Linda |
 | `MopBoss.Server.Tests/` | xUnit tests: API, outbox, SMTP capture, and SQL Server in a disposable container |
 | `database/` | Reviewed idempotent migration script, guarded migration runner and preflight, least-privilege template, read-only and recovery operator SQL |
 | `PRODUCTION_READINESS.md` | Launch blockers, configuration, migrations, recovery, monitoring, privacy checklist |
@@ -20,7 +20,7 @@ Requires Node 22 or later.
 ```bash
 cd mopboss.client
 npm ci
-npm run dev          # http://localhost:3000 (demo quote form, from .env.development)
+npm run dev          # http://localhost:3000 (demo contact form, from .env.development)
 ```
 
 | Script | Does |
@@ -61,7 +61,7 @@ unavailable, please call", never to the demo. `npm run dev` uses the committed
 Every word and business fact lives in `src/content/`:
 
 - `facts.ts`: the three confirmed facts (name, owner, phone) and every **unconfirmed** fact as a `null` field with a comment saying what is needed.
-- `services.ts`: the five service categories (draft, awaiting Linda's approval). The homepage, services page and quote form all read from it.
+- `services.ts`: the five service categories (draft, awaiting Linda's approval). The homepage, services page and contact form all read from it.
 - `quote.ts`: quote-form options and wording.
 - `pages.ts`, `seo.ts`: page copy and metadata.
 - `needed.ts`: the checklist behind `CONTENT_NEEDED.md`.
@@ -70,18 +70,18 @@ A `null` field renders nothing in a normal build, and a section with nothing lef
 
 ### Where things are
 
-- `src/app/`: routes (`/`, `/services`, `/about`, `/gallery`, `/quote`), metadata, sitemap, robots, icons, Open Graph image.
+- `src/app/`: routes (`/`, `/services`, `/about`, `/gallery`, `/contact`; `/quote` redirects to `/contact`), metadata, sitemap, robots, icons, Open Graph image.
 - `src/styles/tokens.css`: design tokens (colour, type, spacing, radii, shadows, easings) named after the handoff.
 - `src/components/ui/`: Boss and ghost buttons, the Magnetic wrapper (the Boss Treatment), medallion, sparkle, bubble, sticker card, eyebrow, headings, spin ring, mop fringe.
 - `src/components/layout/`: header, footers, mobile thumb bar, scroll-reveal observer.
 - `src/components/reveal/`: the Transformation Reveal slider.
-- `src/components/quote/` + `src/lib/quote/`: the quote flow, its state machine and the `submitQuoteRequest()` adapter.
+- `src/components/contact/` + `src/lib/contact/`: the contact form, its validation and the `submitInquiry()` adapter.
 
-The homepage switches to the Mobile-Home composition below 768px. Every animation has a `prefers-reduced-motion` path, and pages stay readable with JavaScript off. The quote form needs JavaScript and says so, offering the phone number instead.
+The homepage switches to the Mobile-Home composition below 768px. Every animation has a `prefers-reduced-motion` path, and pages stay readable with JavaScript off. The contact form needs JavaScript and says so, offering the phone number instead.
 
 ## API (`MopBoss.Server`)
 
-`POST /api/quote` (with an `Idempotency-Key` header) validates the request, stores it and a notification outbox row in **one transaction**, and answers `202` with a customer reference such as `MB-7K3Q9X`. A background worker emails Linda with bounded retries. Retrying with the same key returns the same reference. There are no endpoints to read requests or change their status.
+**Contact-first:** Linda quotes every job in person after a walkthrough, so the site collects inquiries, never prices or bookings. `POST /api/inquiries` (with an `Idempotency-Key` header) validates the inquiry (name, preferred contact method with the matching phone or email, city or ZIP, service or "Other / Not sure", message), stores it and a notification outbox row in **one transaction**, and answers `202` with a customer reference such as `MB-7K3Q9X`. A background worker emails Linda with bounded retries. Retrying with the same key returns the same reference. There are no public endpoints to read inquiries or change their status.
 
 Environments are strict: **Development uses MB-Dev only, Production uses MB-Prod only**, and anything else may use neither. A missing or mis-targeted connection string stops the API at startup; there is no fallback. Development credentials live in .NET user secrets, production ones in environment variables or a secret manager.
 
@@ -94,6 +94,17 @@ dotnet test MopBoss.Server.Tests                               # Docker needed f
 Migrations are **never applied automatically**, and `/health/ready` stays `Unhealthy` until the database has exactly the migrations the build expects. Review `database/MopBoss.migrations.idempotent.sql`, then follow the approval steps in [PRODUCTION_READINESS.md §6](PRODUCTION_READINESS.md#6-database-migrations-reviewed-never-automatic). Migration tooling refuses to connect unless the operator names the target: `database/Invoke-MopBossMigration.ps1 -Target Development -Database MB-Dev ...` (sqlcmd with a server-side preflight), or `dotnet ef` with `MOPBOSS_MIGRATION_TARGET` set (and `MOPBOSS_MIGRATION_AUTHORIZE_PRODUCTION=MB-Prod` for production). These guards catch mistakes; separate per-database migration identities are still what keeps MB-Dev credentials out of MB-Prod.
 
 Email: without SMTP settings, development only logs, and those rows are recorded as `Suppressed` (never `Sent`). A loopback capture service (smtp4dev, Mailpit) is allowed, and a real relay outside production requires `Smtp:DevelopmentRecipientOverride` (a separate test inbox), so development can never email Linda or a customer. Production requires SMTP with TLS and the notification worker. Requests that could not be emailed keep `/health/ready` degraded and are logged as "ACTION NEEDED" at start-up and every hour until resolved. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for every setting, the outbox and retry behaviour, operator SQL (`database/operations-readonly.sql`, `database/operations-recovery.sql`), monitoring (`/health/live`, `/health/ready`) and the privacy checklist.
+
+## Command Center (`/admin`)
+
+Linda's private admin area: customer inquiries (contact log, walkthroughs, job details, quotes recorded after the walkthrough, cleanings), inquiry alerts, and editing the
+website (pages, business info, services, photos, before & after, reviews, announcements)
+with drafts, preview, publish and version history. Sign-in needs a password and an
+authenticator app; there is no sign-up (accounts come from `provision-admin` or an invitation in People).
+
+- How it's built, configured, backed up and tested: [`docs/PHASE4_IMPLEMENTATION.md`](docs/PHASE4_IMPLEMENTATION.md)
+- Linda's guide: [`docs/COMMAND_CENTER_GUIDE.md`](docs/COMMAND_CENTER_GUIDE.md)
+- Local setup with synthetic data: [`docs/PHASE4_IMPLEMENTATION.md` §9](docs/PHASE4_IMPLEMENTATION.md#9-local-development)
 
 ## Visual Studio (F5)
 
