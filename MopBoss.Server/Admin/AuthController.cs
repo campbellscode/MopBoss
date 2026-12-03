@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using QRCoder;
 
 namespace MopBoss.Server.Admin;
 
@@ -19,7 +20,8 @@ public record PasswordConfirmRequest([Required, MaxLength(512)] string Password)
 
 public record SessionUser(string Name, string Email, string[] Roles, string[] Permissions);
 public record SessionState(string State, SessionUser? User);
-public record AuthenticatorSetup(string SharedKey, string Uri, bool AlreadyEnabled);
+/// <summary>The key to type in, the otpauth link, and the same link as a QR code (PNG data URI drawn on this server).</summary>
+public record AuthenticatorSetup(string SharedKey, string Uri, string QrCode, bool AlreadyEnabled);
 
 /// <summary>
 /// Command Center sign-in. Built on ASP.NET Core Identity's SignInManager and UserManager; no
@@ -80,6 +82,12 @@ public class AuthController(
             await audit.WriteAsync("auth.sign-in", false, summary: "No matching account");
             return Unauthorized(Problem401(SignInFailed));
         }
+
+        // Two-step setup not finished: each new setup session gets a fresh key, so a key seen in an
+        // earlier, abandoned setup (or a screenshot of it) never works. Only once the password is
+        // proven, and before the cookie is issued, because it changes the security stamp.
+        if (!user.TwoFactorEnabled && !await users.IsLockedOutAsync(user) && await users.CheckPasswordAsync(user, body.Password))
+            await users.ResetAuthenticatorKeyAsync(user);
 
         var result = await signIn.PasswordSignInAsync(user, body.Password, body.Remember, lockoutOnFailure: true);
         if (result.RequiresTwoFactor)
@@ -180,8 +188,9 @@ public class AuthController(
             await audit.WriteAsync("auth.setup", false, user?.Id, summary: "Invalid or used link");
             return BadRequest(Problem400(LinkInvalid));
         }
-        // Create the authenticator key now, so showing it later never changes anything.
-        if (string.IsNullOrEmpty(await users.GetAuthenticatorKeyAsync(user))) await users.ResetAuthenticatorKeyAsync(user);
+        // A fresh authenticator key for this setup (never one left from an earlier attempt), created
+        // now so that showing it later never changes anything.
+        await users.ResetAuthenticatorKeyAsync(user);
         var result = await users.AddPasswordAsync(user, body.Password); // also changes the security stamp: the link is now spent
         if (!result.Succeeded) return BadRequest(PasswordProblem(result, LinkInvalid));
         user.EmailConfirmed = true;
@@ -312,7 +321,15 @@ public class AuthController(
         for (var i = 0; i < key.Length; i += 4) formatted.Append(key.AsSpan(i, Math.Min(4, key.Length - i))).Append(' ');
         var issuer = UrlEncoder.Default.Encode(AccountEmailTemplates.Product);
         var uri = $"otpauth://totp/{issuer}:{UrlEncoder.Default.Encode(user.Email ?? "")}?secret={key}&issuer={issuer}&digits=6";
-        return new AuthenticatorSetup(formatted.ToString().Trim().ToLowerInvariant(), uri, alreadyEnabled);
+        return new AuthenticatorSetup(formatted.ToString().Trim().ToLowerInvariant(), uri, QrDataUri(uri), alreadyEnabled);
+    }
+
+    /// <summary>Drawn here (QRCoder's managed PNG encoder), so the secret never goes to a QR service.</summary>
+    internal static string QrDataUri(string text)
+    {
+        using var generator = new QRCodeGenerator();
+        using var data = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.M);
+        return "data:image/png;base64," + Convert.ToBase64String(new PngByteQRCode(data).GetGraphic(6));
     }
 
     private static string Digits(string code) => new(code.Where(char.IsDigit).ToArray());

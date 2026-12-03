@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,6 +93,74 @@ public class AdminAuthTests(SqlServerFixture sql)
         Assert.Equal("mfa-setup", await device.StateAsync());
         Assert.Equal(HttpStatusCode.Forbidden, (await device.GetAsync("/api/admin/account")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await device.PostAsync("/api/admin/account/devices/sign-out-others")).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_unfinished_two_step_setup_never_reuses_a_key_that_was_shown_and_offers_a_local_qr_code()
+    {
+        await using var factory = await FactoryAsync();
+        await AdminProvisioning.ProvisionAsync(factory.Services, AdminRoles.Owner, "owner@example.test", "Linda", false, false, TextWriter.Null);
+        var (userId, token) = AdminFlows.ParseLink((await factory.Emails.WaitForAsync(AccountEmailKind.AccountSetup)).Link!);
+        using var device = factory.NewDevice();
+        await device.PostAsync("/api/admin/auth/setup", new { userId, token, password = AdminFlows.Password });
+
+        var first = await device.JsonAsync(await device.GetAsync("/api/admin/auth/mfa"));
+        var shown = first.GetProperty("sharedKey").GetString()!;
+        // Showing it again changes nothing (a reload mid-setup keeps the same key).
+        Assert.Equal(shown, (await device.JsonAsync(await device.GetAsync("/api/admin/auth/mfa"))).GetProperty("sharedKey").GetString());
+        // The QR code is drawn by the API itself: a PNG data URI, no external service.
+        var qr = first.GetProperty("qrCode").GetString()!;
+        Assert.StartsWith("data:image/png;base64,", qr);
+        var png = Convert.FromBase64String(qr["data:image/png;base64,".Length..]);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4]);
+
+        // Abandoned: a wrong password changes nothing; signing in again starts a new setup with a new key.
+        using var later = factory.NewDevice();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await later.PostAsync("/api/admin/auth/sign-in", new { email = "owner@example.test", password = "not the password", remember = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await later.PostAsync("/api/admin/auth/sign-in", new { email = "owner@example.test", password = AdminFlows.Password, remember = false })).StatusCode);
+        Assert.Equal("mfa-setup", await later.StateAsync());
+        var fresh = (await later.JsonAsync(await later.GetAsync("/api/admin/auth/mfa"))).GetProperty("sharedKey").GetString()!;
+        Assert.NotEqual(shown, fresh);
+
+        // A code from the old (exposed) key no longer turns two-step sign-in on.
+        var oldCode = Totp.Code(shown.Replace(" ", "").ToUpperInvariant());
+        Assert.Equal(HttpStatusCode.BadRequest, (await later.PostAsync("/api/admin/auth/mfa/confirm", new { code = oldCode })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Reissuing_an_activation_link_replaces_the_old_one_and_never_touches_an_activated_account()
+    {
+        await using var factory = await FactoryAsync();
+        const string email = "owner@example.test";
+        Task<AdminProvisioning.Result> Provision(TextWriter output) =>
+            AdminProvisioning.ProvisionAsync(factory.Services, AdminRoles.Owner, email, "Linda", false, false, output);
+
+        await Provision(TextWriter.Null);
+        var first = AdminFlows.ParseLink((await factory.Emails.WaitForAsync(AccountEmailKind.AccountSetup)).Link!);
+        var output = new StringWriter();
+        var again = await Provision(output);
+        Assert.Equal(0, again.ExitCode);
+        Assert.Contains("earlier links no longer work", output.ToString());
+        var second = AdminFlows.ParseLink(factory.Emails.Sent.Last(m => m.Kind == AccountEmailKind.AccountSetup).Link!);
+        Assert.Equal(first.UserId, second.UserId); // same account, no duplicate
+
+        using var device = factory.NewDevice();
+        var old = await device.PostAsync("/api/admin/auth/setup", new { userId = first.UserId, token = first.Token, password = AdminFlows.Password });
+        Assert.Equal(HttpStatusCode.BadRequest, old.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await device.PostAsync("/api/admin/auth/setup", new { userId = second.UserId, token = second.Token, password = AdminFlows.Password })).StatusCode);
+
+        // Activated: provisioning again changes nothing and issues no link.
+        var sentBefore = factory.Emails.Sent.Count;
+        output = new StringWriter();
+        var kept = await Provision(output);
+        Assert.Equal(0, kept.ExitCode);
+        Assert.Null(kept.Link);
+        Assert.Contains("Nothing changed", output.ToString());
+        Assert.Equal(sentBefore, factory.Emails.Sent.Count);
+        using var scope = factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+        Assert.Single(users.Users.Where(u => u.Email == email));
+        Assert.True(await users.CheckPasswordAsync((await users.FindByEmailAsync(email))!, AdminFlows.Password));
     }
 
     [Fact]

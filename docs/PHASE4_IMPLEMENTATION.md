@@ -248,7 +248,8 @@ MopBoss.Server provision-admin --reset --email <address>    # break-glass: lost 
 
 - **Repeatable:** an email that already has an account is never duplicated, its role is never
   changed (that's done, audited, in People), and its password and two-step sign-in are never
-  touched. A not-yet-activated account just gets a fresh activation link.
+  touched. A not-yet-activated account just gets a fresh activation link, and every earlier link for it
+  stops working (the People screen's *Resend invitation* does the same).
 - **Activation:** each person gets their own single-use link (30 minutes, token in the URL
   fragment, never logged), chooses their own password (hashed by ASP.NET Core Identity) and must
   enrol an authenticator and save recovery codes before anything else works.
@@ -365,8 +366,11 @@ operator identity only; the periods are defaults for the owner to confirm):
 
 - **Single owner account.** Staff accounts are modelled but there is no screen to invite
   them; "People & permissions" is read-only.
-- **No QR code** on the authenticator set-up screen (no QR library was approved): the key is
-  shown to type in, plus an `otpauth://` link that phones open directly.
+- **Authenticator set-up** shows a QR code drawn by the API itself (QRCoder 1.8.1, MIT,
+  managed PNG encoder; the secret never goes to a QR service), the key to type in, and an
+  `otpauth://` link that phones open directly. Each set-up gets a fresh key: activation always
+  issues a new one, and signing in again to an unfinished set-up replaces the key that was
+  shown before, so a key seen in an abandoned set-up (or a screenshot) never works.
 - **Authenticator only** for two-step (no SMS, email codes or passkeys).
 - **Two-step codes can be reused within their 30-second window** (ASP.NET Core Identity's
   default). A stolen code would also need the password and is short-lived.

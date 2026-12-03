@@ -80,7 +80,7 @@ public class PeopleController(
         if (await users.HasPasswordAsync(user)) return BadRequest(Problem("This account is already activated. Send a password reset instead."));
         if (AdminAccounts.IsDisabled(user)) return BadRequest(Problem("Enable the account first."));
         await audit.WriteAsync("admin.invite-resent", true, Me, "AdminUser", user.Id.ToString());
-        return await DeliverAsync(user, "A new invitation was sent. Earlier links still work until the account is activated.", ct);
+        return await DeliverAsync(user, "A new invitation was sent. Earlier links no longer work.", ct, await accounts.ReissueActivationLinkAsync(user));
     }
 
     [HttpPost("{id:guid}/role")]

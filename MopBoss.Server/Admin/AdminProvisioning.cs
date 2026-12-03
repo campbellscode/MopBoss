@@ -145,9 +145,9 @@ public static class AdminProvisioning
                     output.WriteLine($"Already set up as {AdminRoles.Label(role)}. Nothing changed: its password and two-step sign-in are kept.");
                     return new Result(0, user.Id, null);
                 }
-                link = await accounts.ActivationLinkAsync(user);
+                link = await accounts.ReissueActivationLinkAsync(user);
                 await audit.WriteAsync("admin.invite-resent", true, null, "AdminUser", user.Id.ToString(), "New activation link by server command");
-                output.WriteLine("Not activated yet: a new activation link was issued.");
+                output.WriteLine("Not activated yet: a new activation link was issued; earlier links no longer work.");
             }
             else
             {

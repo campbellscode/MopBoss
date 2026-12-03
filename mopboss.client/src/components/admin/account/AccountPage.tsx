@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, errorText } from '../api';
 import { AdminShell } from '../AdminShell';
-import { AuthenticatorSteps } from '../auth/AuthScreens';
+import { AuthenticatorSteps, type Authenticator } from '../auth/AuthScreens';
 import { RecoveryCodes } from '../auth/RecoveryCodes';
 import { Icon } from '../icons';
 import { useSession } from '../session';
@@ -413,11 +413,7 @@ function PasswordStep({
 
 function NewPhoneSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { toast } = useUi();
-  const [setup, setSetup] = useState<{
-    sharedKey: string;
-    uri: string;
-    alreadyEnabled: boolean;
-  } | null>(null);
+  const [setup, setSetup] = useState<Authenticator | null>(null);
   return (
     <Sheet title="Set up on a new phone" onClose={onClose}>
       {!setup ? (

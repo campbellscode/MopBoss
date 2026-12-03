@@ -455,7 +455,13 @@ export function LinkPasswordScreen({ mode }: { mode: 'setup' | 'reset' }) {
 }
 
 // ------------------------------------------------------------------ two-step enrollment
-type Authenticator = { sharedKey: string; uri: string; alreadyEnabled: boolean };
+/** From the API: the key to type, the otpauth link, and the same link as a QR code drawn on the server. */
+export type Authenticator = {
+  sharedKey: string;
+  uri: string;
+  qrCode: string;
+  alreadyEnabled: boolean;
+};
 
 export function AuthenticatorSteps({
   setup,
@@ -492,12 +498,23 @@ export function AuthenticatorSteps({
           Microsoft Authenticator or Google Authenticator).
         </li>
         <li style={{ marginTop: 6 }}>
-          <b className={s.ink}>On this phone:</b> tap <i>Add to authenticator app</i>.{' '}
-          <b className={s.ink}>On a computer:</b> in the app, choose &ldquo;enter a setup key&rdquo;
-          and type the key below.
+          <b className={s.ink}>On a computer:</b> scan the code below with the app.{' '}
+          <b className={s.ink}>On this phone:</b> tap <i>Add to authenticator app</i>. Can&apos;t
+          scan? In the app, choose &ldquo;enter a setup key&rdquo; and type the key below.
         </li>
         <li style={{ marginTop: 6 }}>Type the 6-digit code the app shows.</li>
       </ol>
+      {setup.qrCode.startsWith('data:image/png;base64,') && (
+        // A data URI drawn by the API: nothing is fetched, so next/image adds nothing here.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          className={s.qrCode}
+          src={setup.qrCode}
+          width={220}
+          height={220}
+          alt="QR code for your authenticator app. If you can't scan it, type the setup key below."
+        />
+      )}
       <a className={cx(s.btn, s.dark, s.block)} href={setup.uri}>
         <Icon name="phone" size={18} /> Add to authenticator app
       </a>

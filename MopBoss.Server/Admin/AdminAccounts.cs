@@ -61,13 +61,25 @@ public sealed class AdminAccounts(
     public bool EmailDelivers => sender is not LoggingAccountEmailSender;
 
     /// <summary>
-    /// A single-use activation link for an account that has no password yet. Earlier links for
-    /// the same account keep working until the account is set up (then they're all spent).
+    /// A single-use activation link for an account that has no password yet. All links are spent
+    /// once the account is set up.
     /// </summary>
     public async Task<string> ActivationLinkAsync(AdminUser user)
     {
         var token = await users.GenerateUserTokenAsync(user, TokenOptions.DefaultProvider, AuthController.SetupPurpose);
         return AuthController.BuildLink(options.Value, "setup", user.Id, token);
+    }
+
+    /// <summary>
+    /// A replacement link for an account that was never activated (the earlier one expired or went
+    /// astray). Changing the security stamp first cancels every earlier link, so only the newest works.
+    /// Never used for an activated account: its password and two-step sign-in stay as they are.
+    /// </summary>
+    public async Task<string> ReissueActivationLinkAsync(AdminUser user)
+    {
+        if (await users.HasPasswordAsync(user)) throw new InvalidOperationException("Only for accounts that were never activated.");
+        await users.UpdateSecurityStampAsync(user);
+        return await ActivationLinkAsync(user);
     }
 
     public Task SendActivationAsync(AdminUser user, string link, CancellationToken ct) =>
