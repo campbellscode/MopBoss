@@ -318,7 +318,7 @@ try {
     Set-PoolForCore $ApiPool -X64
     $filter = "system.applicationHost/applicationPools/add[@name='$ApiPool']/environmentVariables"
     foreach ($kv in @(@('ASPNETCORE_ENVIRONMENT', 'HostedDevelopment'), @('MOPBOSS_SETTINGS_FILE', $Settings))) {
-        Remove-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter $filter -Name '.' -AtElement @{ name = $kv[0] } -ErrorAction SilentlyContinue
+        try { Remove-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter $filter -Name '.' -AtElement @{ name = $kv[0] } -ErrorAction SilentlyContinue } catch { }   # absent: nothing to remove
         Add-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter $filter -Name '.' -Value @{ name = $kv[0]; value = $kv[1] }
     }
     $app = Get-WebApplication -Site $SiteName -Name 'api'
