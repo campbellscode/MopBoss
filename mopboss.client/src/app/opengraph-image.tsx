@@ -23,8 +23,26 @@ const RING_RADIUS = 243;
 
 /** Approximate advance widths (em) of Unbounded Black capitals, to space the ring evenly. */
 const GLYPH_EM: Record<string, number> = {
-  ' ': 0.42, '✦': 1.0, I: 0.3, J: 0.64, M: 1.0, W: 1.1, N: 0.86, O: 0.84, Q: 0.84, G: 0.84,
-  C: 0.8, D: 0.82, E: 0.7, F: 0.68, L: 0.66, S: 0.76, T: 0.72, Y: 0.78, K: 0.76, H: 0.86,
+  ' ': 0.42,
+  '✦': 1.0,
+  I: 0.3,
+  J: 0.64,
+  M: 1.0,
+  W: 1.1,
+  N: 0.86,
+  O: 0.84,
+  Q: 0.84,
+  G: 0.84,
+  C: 0.8,
+  D: 0.82,
+  E: 0.7,
+  F: 0.68,
+  L: 0.66,
+  S: 0.76,
+  T: 0.72,
+  Y: 0.78,
+  K: 0.76,
+  H: 0.86,
 };
 
 const svg = (body: string, w: number, h: number) =>
@@ -165,7 +183,12 @@ export default async function OpenGraphImage() {
       }}
     >
       {/* eslint-disable @next/next/no-img-element, jsx-a11y/alt-text */}
-      <img src={burst} width={1200} height={630} style={{ position: 'absolute', left: 0, top: 0 }} />
+      <img
+        src={burst}
+        width={1200}
+        height={630}
+        style={{ position: 'absolute', left: 0, top: 0 }}
+      />
 
       {decor.map((d, i) => (
         <img
@@ -364,9 +387,24 @@ export default async function OpenGraphImage() {
     {
       ...size,
       fonts: [
-        fonts.unbounded && { name: 'Unbounded', data: fonts.unbounded, weight: 900 as const, style: 'normal' as const },
-        fonts.bodoni && { name: 'Bodoni Moda', data: fonts.bodoni, weight: 800 as const, style: 'italic' as const },
-        fonts.poppins && { name: 'Poppins', data: fonts.poppins, weight: 600 as const, style: 'normal' as const },
+        fonts.unbounded && {
+          name: 'Unbounded',
+          data: fonts.unbounded,
+          weight: 900 as const,
+          style: 'normal' as const,
+        },
+        fonts.bodoni && {
+          name: 'Bodoni Moda',
+          data: fonts.bodoni,
+          weight: 800 as const,
+          style: 'italic' as const,
+        },
+        fonts.poppins && {
+          name: 'Poppins',
+          data: fonts.poppins,
+          weight: 600 as const,
+          style: 'normal' as const,
+        },
       ].filter((f) => !!f),
     },
   );
