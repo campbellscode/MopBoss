@@ -75,6 +75,7 @@ encrypted with `dataprotection.pfx`, which local F5 cannot read. Do not delete k
 | Publish: `ERROR_USER_NOT_AUTHORIZED_FOR_*` or access denied | Run `.\Repair-MopBossDev.ps1 -PublishUser <your Web Deploy account>`. |
 | Publish: `ERROR_DESTINATION_NOT_REACHABLE` | Web Management Service stopped or port 8172 blocked from your PC. |
 | Everyone gets 404 | Their address is not in `tester-ips.txt`. |
+| API 500.34 (mixing hosting models), or no 404 for unknown visitors | `Repair-MopBossDev.ps1` has not run: `/api` is in the site's own pool and the access rules are missing. Run it. |
 | Website 502.5 | `C:\MopBoss-Dev\logs\web\node_*.log` (usually `web.runtime.env` missing or unreadable). |
 | API 500.30 or `-Verify` says not ready | Event Viewer > Application; `api.settings.json`; pending migrations. |
 | Site offline after an interrupted publish | `app_offline.htm` left in the site folder or `api\`: publish again. |
