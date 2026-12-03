@@ -45,6 +45,7 @@
 [CmdletBinding()]
 param(
     [string]$PublishUser,
+    [string[]]$TesterIps,   # public tester address(es): replaces tester-ips.txt without asking
     [switch]$Verify
 )
 Set-StrictMode -Version 2.0
@@ -272,6 +273,7 @@ try {
         $answer = Read-Host 'PUBLIC IP address(es) allowed to open https://dev.mopboss513.com, comma separated (on your PC, search "what is my IP")'
         return , [string[]]@(([string]$answer) -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     }
+    if ($TesterIps) { Write-Testers ([string[]]@($TesterIps | ForEach-Object { ([string]$_) -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) }
     if (-not (Test-Path $Testers)) {
         $found = @()
         if (Test-Path $siteConfig) {
