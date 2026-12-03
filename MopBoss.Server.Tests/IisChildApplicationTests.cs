@@ -43,4 +43,17 @@ public class IisChildApplicationTests
         context.Request.Scheme = https ? "https" : "http";
         Assert.Equal(expected, IisChildApplication.IsLocalPlainHttp(context));
     }
+
+    [Fact]
+    public async Task The_whole_pipeline_routes_requests_under_the_api_path_base()
+    {
+        // IIS hands the /api child application PathBase=/api, Path=/content (TestServer does the
+        // same for a base address with a path). Routing must see the restored /api/content.
+        using var factory = new QuoteApiFactory();
+        var server = factory.Server;
+        server.BaseAddress = new Uri("https://localhost/api/");
+        using var client = server.CreateClient();
+        var response = await client.GetAsync("content");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 }

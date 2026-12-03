@@ -172,6 +172,8 @@ namespace MopBoss.Server
 
             // IIS /api child application: routes keep their full /api/... paths (see IisChildApplication).
             app.Use((context, next) => { IisChildApplication.RestoreFullPath(context.Request); return next(); });
+            // Explicit, so routes are matched after the path is restored (the implicit one runs first).
+            app.UseRouting();
 
             if (proxy.IsConfigured) app.UseForwardedHeaders();
 
