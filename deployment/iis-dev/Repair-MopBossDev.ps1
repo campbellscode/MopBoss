@@ -197,7 +197,9 @@ try {
         $csb['Data Source'] = [string]$sql; $csb['Initial Catalog'] = 'MB-Dev'; $csb['User ID'] = 'mbdev_runtime'; $csb['Password'] = [string]$plainSql
         $csb['Encrypt'] = $true; $csb['TrustServerCertificate'] = $true; $csb['Application Name'] = 'MopBoss-Dev-API'
         $pfxPassword = New-Secret 32
+        # -Provider: with -KeySpec and no provider, Windows may pick the smart card provider and ask for a card.
         $cert = New-SelfSignedCertificate -Subject 'CN=MopBoss-Dev Data Protection' -KeyAlgorithm RSA -KeyLength 3072 -KeySpec KeyExchange `
+            -Provider 'Microsoft Enhanced RSA and AES Cryptographic Provider' `
             -KeyExportPolicy Exportable -KeyUsage KeyEncipherment, DataEncipherment -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter (Get-Date).AddYears(10)
         try { Export-PfxCertificate -Cert $cert -FilePath $Pfx -Password (ConvertTo-SecureString $pfxPassword -AsPlainText -Force) | Out-Null }
         finally { Remove-Item -LiteralPath "Cert:\LocalMachine\My\$($cert.Thumbprint)" -DeleteKey }   # the temporary copy made just now; the PFX keeps it
