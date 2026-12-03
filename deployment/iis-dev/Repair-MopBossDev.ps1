@@ -1,8 +1,7 @@
 <#
 .SYNOPSIS
   Prepares the existing IIS site dev.mopboss513 so the MopBoss-Dev publish profile in Visual Studio
-  can deploy the whole application into it. Run once on the VPS as administrator; safe to run again
-  (for example after editing C:\MopBoss-Dev\config\tester-ips.txt).
+  can deploy the whole application into it. Run once on the VPS as administrator; safe to run again.
 
 .DESCRIPTION
   Layout after this script and the first publish:
@@ -11,7 +10,7 @@
       /       website: Next.js run by node through the ASP.NET Core Module (site's own pool)
       /api    API: ASP.NET Core child application, pool MopBoss-Dev-API (HostedDevelopment)
     C:\MopBoss-Dev\config   secrets and settings (never published): api.settings.json,
-                            web.runtime.env, dataprotection.pfx, tester-ips.txt
+                            web.runtime.env, dataprotection.pfx
     C:\MopBoss-Dev\data     uploaded photos (media) and the website's content snapshot (web)
 
   What it does, only to Mop Boss objects (production site mopboss513 and other sites are never touched):
@@ -25,7 +24,8 @@
        and loopback-only bindings 127.0.0.1:5100 and 127.0.0.1:3100 on the site for the server's own
        calls (website -> content API, API -> website refresh), so no setting has to change.
     6. Puts the access rules in IIS's own configuration for the site (not in any published file):
-       tester IP allowlist, HTTPS only, one host name, noindex, hidden internal endpoints, /media.
+       open to every address (no IP allowlist), HTTPS only, one host name, noindex, hidden internal
+       endpoints, /media.
     7. Replaces the old reverse-proxy web.config in the site folder with a placeholder (backed up).
     8. File permissions for the two pools, and Web Deploy access to dev.mopboss513 for the account you
        publish your other sites with.
@@ -45,7 +45,6 @@
 [CmdletBinding()]
 param(
     [string]$PublishUser,
-    [string[]]$TesterIps,   # public tester address(es): replaces tester-ips.txt without asking
     [switch]$Verify
 )
 Set-StrictMode -Version 2.0
@@ -71,7 +70,6 @@ $Config   = Join-Path $Root 'config'
 $Settings = Join-Path $Config 'api.settings.json'
 $Runtime  = Join-Path $Config 'web.runtime.env'
 $Pfx      = Join-Path $Config 'dataprotection.pfx'
-$Testers  = Join-Path $Config 'tester-ips.txt'
 $ApiPath  = Join-Path $SitePath 'api'
 
 function Say([string]$m, [string]$level = 'INFO') {
@@ -238,59 +236,7 @@ try {
     if (-not $rt.Contains('MOPBOSS_CONTENT_API')) { throw "web.runtime.env has no MOPBOSS_CONTENT_API (expected http://127.0.0.1:$ApiPort)." }
     if ($s.PSObject.Properties['Smtp'] -and $s.Smtp.Host -and -not $s.Smtp.DevelopmentRecipientOverride) { throw 'SMTP is set without Smtp:DevelopmentRecipientOverride; the API would refuse to start.' }
 
-    # Tester addresses: tester-ips.txt, else the allowlist already in the site, else ask.
-    # Only public addresses count: IIS sees each visitor's public address, never a home-network one.
-    function Test-PrivateIp([Net.IPAddress]$a) {
-        $b = $a.GetAddressBytes()
-        if ($a.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork) {
-            return ($b[0] -eq 10 -or ($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -or ($b[0] -eq 192 -and $b[1] -eq 168) -or ($b[0] -eq 169 -and $b[1] -eq 254))
-        }
-        return ($a.IsIPv6LinkLocal -or $a.IsIPv6SiteLocal -or (($b[0] -band 0xFE) -eq 0xFC))
-    }
-    function Write-Testers([string[]]$Addresses) {
-        $head = @('# Tester addresses allowed to open https://dev.mopboss513.com (one per line).',
-                  '# A single public address (203.0.113.7) or a network with its mask (203.0.113.0 255.255.255.0).',
-                  '# After editing, run Repair-MopBossDev.ps1 again.')
-        [IO.File]::WriteAllLines($Testers, [string[]]($head + $Addresses), (New-Object Text.UTF8Encoding($false)))
-        Say "Saved $Testers with $($Addresses.Count) address(es)." 'OK'
-    }
-    function Read-Testers {
-        $list = New-Object System.Collections.Generic.List[object]
-        foreach ($line in Get-Content -LiteralPath $Testers) {
-            $t = ($line -replace '#.*$', '').Trim()
-            if (-not $t) { continue }
-            $parts = $t -split '\s+'
-            $ip = $null; $mask = $null
-            if (-not [Net.IPAddress]::TryParse($parts[0], [ref]$ip)) { throw "tester-ips.txt: '$($parts[0])' is not an IP address." }
-            if ($parts.Count -gt 1 -and -not [Net.IPAddress]::TryParse($parts[1], [ref]$mask)) { throw "tester-ips.txt: '$($parts[1])' is not a subnet mask." }
-            if ($ip.ToString() -in '0.0.0.0', '::' -or ($mask -and $mask.ToString() -eq '0.0.0.0')) { throw 'tester-ips.txt may not allow every address.' }
-            if (Test-PrivateIp $ip) { Say "Ignoring $($ip.ToString()) in tester-ips.txt: a home-network address, not what the server sees." 'WARN'; continue }
-            $list.Add(@($ip.ToString(), $(if ($mask) { $mask.ToString() } else { $null })))
-        }
-        return , $list
-    }
-    function Request-Testers {
-        $answer = Read-Host 'PUBLIC IP address(es) allowed to open https://dev.mopboss513.com, comma separated (on your PC, search "what is my IP")'
-        return , [string[]]@(([string]$answer) -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    }
-    if ($TesterIps) { Write-Testers ([string[]]@($TesterIps | ForEach-Object { ([string]$_) -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) }
-    if (-not (Test-Path $Testers)) {
-        $found = @()
-        if (Test-Path $siteConfig) {
-            try { [xml]$oldConfig = Get-Content -LiteralPath $siteConfig -Raw; $found = @($oldConfig.SelectNodes('//ipSecurity/add[@allowed!="false"]') | ForEach-Object { ($_.ipAddress + ' ' + $_.subnetMask).Trim() }) } catch { $found = @() }
-        }
-        $found = @($found | Where-Object { $_ -and $_ -notmatch '^(127\.0\.0\.1|::1)\b' })
-        if ($found.Count -eq 0) { $found = Request-Testers }
-        Write-Testers ([string[]]$found)
-    }
-    $allow = Read-Testers
-    if ($allow.Count -eq 0) {
-        Say 'tester-ips.txt has no public address yet.' 'WARN'
-        Write-Testers (Request-Testers)
-        $allow = Read-Testers
-    }
-    if ($allow.Count -eq 0) { throw 'tester-ips.txt lists no public addresses: refusing to publish an open (or fully closed) site.' }
-    Say "Settings present and consistent; $($allow.Count) tester address(es)." 'OK'
+    Say 'Settings present and consistent.' 'OK'
 
     Say '4. Removing the separate MopBoss-Dev-API / MopBoss-Dev-Web sites (definitions only)'
     foreach ($old in $OldSites) {
@@ -347,13 +293,10 @@ try {
     $sm = New-Object Microsoft.Web.Administration.ServerManager
     $cfg = $sm.GetApplicationHostConfiguration()
 
+    # Open to every address: no IP allowlist (removes one an earlier run set). Admin sign-in and MFA protect the Command Center.
     $ipSec = $cfg.GetSection('system.webServer/security/ipSecurity', $SiteName)
-    $ipSec['allowUnlisted'] = $false
-    $ipSec['denyAction'] = 'NotFound'
-    $ips = $ipSec.GetCollection(); $ips.Clear()
-    foreach ($a in @(@('127.0.0.1', $null), @('::1', $null)) + $allow.ToArray()) {
-        $e = $ips.CreateElement('add'); $e['ipAddress'] = $a[0]; if ($a[1]) { $e['subnetMask'] = $a[1] }; $e['allowed'] = $true; $ips.Add($e) | Out-Null
-    }
+    $ipSec['allowUnlisted'] = $true
+    $ipSec.GetCollection().Clear()
 
     $rf = $cfg.GetSection('system.webServer/security/requestFiltering', $SiteName)
     $rf['removeServerHeader'] = $true
@@ -396,7 +339,7 @@ try {
     $proxy = $cfg.GetSection('system.webServer/proxy')
     if (-not $proxy['enabled']) { $proxy['enabled'] = $true; Say 'ARR proxy enabled (server-wide switch; only sites with proxy rules use it).' 'WARN' }
     $sm.CommitChanges()
-    Say 'Tester allowlist, HTTPS only, host name, noindex, internal endpoints and /media configured for the site.' 'OK'
+    Say 'Open to every address; HTTPS only, host name, noindex, internal endpoints and /media configured for the site.' 'OK'
 
     Say '7. Site folder web.config'
     if ((Test-Path $siteConfig) -and -not (Select-String -LiteralPath $siteConfig -SimpleMatch 'mopboss-start.js' -Quiet)) {
@@ -414,7 +357,6 @@ try {
     Restrict $Settings; Grant $Settings "${apiId}:R"
     Restrict $Pfx; Grant $Pfx "${apiId}:R"
     Restrict $Runtime; Grant $Runtime "${rootId}:R"
-    Restrict $Testers
     if (Get-LocalUser -Name 'mopboss-deploy' -ErrorAction SilentlyContinue) {
         foreach ($f in $Settings, $Pfx) { & icacls $f /remove:g "$env:COMPUTERNAME\mopboss-deploy" | Out-Null }   # the earlier agent design no longer needs them
     }

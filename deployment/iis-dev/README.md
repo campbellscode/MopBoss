@@ -17,14 +17,15 @@ IIS site dev.mopboss513   https://dev.mopboss513.com   C:\inetpub\sites\dev.mopb
   /api    API (ASP.NET Core child application, C:\...\dev.mopboss513\api)  pool MopBoss-Dev-API
   loopback bindings 127.0.0.1:5100 and 127.0.0.1:3100: the server's own calls only
 C:\MopBoss-Dev
-  config\  api.settings.json, web.runtime.env, dataprotection.pfx, tester-ips.txt   (never published)
+  config\  api.settings.json, web.runtime.env, dataprotection.pfx   (never published)
   data\    media\ (uploaded photos), web\ (website content snapshot)
   logs\    web\ (node output), repair-*.log      backups\  copies made by Repair-MopBossDev.ps1
 ```
 
-Access rules live in IIS's own configuration for the site, not in any published file: tester IP
-allowlist (everyone else gets 404), HTTPS only, one host name, `X-Robots-Tag: noindex`, HSTS,
-`/health*` and `/hooks/revalidate` hidden, `/media/*` served by the API.
+The site is open to every address (no IP allowlist); the Command Center is protected by admin
+sign-in and MFA. Access rules live in IIS's own configuration for the site, not in any published
+file: HTTPS only, one host name, `X-Robots-Tag: noindex`, HSTS, `/health*` and `/hooks/revalidate`
+hidden, `/media/*` served by the API.
 
 ## Publishing
 
@@ -49,17 +50,13 @@ On the VPS, in an **elevated Windows PowerShell**:
 .\Repair-MopBossDev.ps1
 ```
 
-It keeps everything already configured (settings, certificate, photos, tester list) and creates only
-what is missing, asking for the SQL server and `mbdev_runtime` password or tester addresses only if
-they don't exist yet. It removes the earlier separate `MopBoss-Dev-API` / `MopBoss-Dev-Web` site
+It keeps everything already configured (settings, certificate, photos) and creates only what is
+missing, asking for the SQL server and `mbdev_runtime` password only if they don't exist yet. It removes the earlier separate `MopBoss-Dev-API` / `MopBoss-Dev-Web` site
 definitions (folders are kept), backs up IIS configuration first, and gives the Web Deploy account of
 your other sites access to `dev.mopboss513`. If several accounts publish your other sites it asks you
 to name one: `.\Repair-MopBossDev.ps1 -PublishUser 'SERVER\name'`.
 
 After publishing: `.\Repair-MopBossDev.ps1 -Verify`.
-
-**Tester addresses:** edit `C:\MopBoss-Dev\config\tester-ips.txt` (one address, or `network mask`, per
-line) and run `.\Repair-MopBossDev.ps1` again.
 
 ## Local development (F5) and the Data Protection key ring
 
@@ -74,8 +71,7 @@ encrypted with `dataprotection.pfx`, which local F5 cannot read. Do not delete k
 | Publish: 401 / `ERROR_USER_UNAUTHORIZED` | Wrong user name or password in the profile. |
 | Publish: `ERROR_USER_NOT_AUTHORIZED_FOR_*` or access denied | Run `.\Repair-MopBossDev.ps1 -PublishUser <your Web Deploy account>`. |
 | Publish: `ERROR_DESTINATION_NOT_REACHABLE` | Web Management Service stopped or port 8172 blocked from your PC. |
-| Everyone gets 404 | Their address is not in `tester-ips.txt`. |
-| API 500.34 (mixing hosting models), or no 404 for unknown visitors | `Repair-MopBossDev.ps1` has not run: `/api` is in the site's own pool and the access rules are missing. Run it. |
+| API 500.34 (mixing hosting models), or `http://` not redirected to `https://` | `Repair-MopBossDev.ps1` has not run: `/api` is in the site's own pool and the access rules are missing. Run it. |
 | Website 502.5 | `C:\MopBoss-Dev\logs\web\node_*.log` (usually `web.runtime.env` missing or unreadable). |
 | API 500.30 or `-Verify` says not ready | Event Viewer > Application; `api.settings.json`; pending migrations. |
 | Site offline after an interrupted publish | `app_offline.htm` left in the site folder or `api\`: publish again. |
