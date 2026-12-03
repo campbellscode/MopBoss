@@ -238,34 +238,56 @@ try {
     if ($s.PSObject.Properties['Smtp'] -and $s.Smtp.Host -and -not $s.Smtp.DevelopmentRecipientOverride) { throw 'SMTP is set without Smtp:DevelopmentRecipientOverride; the API would refuse to start.' }
 
     # Tester addresses: tester-ips.txt, else the allowlist already in the site, else ask.
+    # Only public addresses count: IIS sees each visitor's public address, never a home-network one.
+    function Test-PrivateIp([Net.IPAddress]$a) {
+        $b = $a.GetAddressBytes()
+        if ($a.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork) {
+            return ($b[0] -eq 10 -or ($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -or ($b[0] -eq 192 -and $b[1] -eq 168) -or ($b[0] -eq 169 -and $b[1] -eq 254))
+        }
+        return ($a.IsIPv6LinkLocal -or $a.IsIPv6SiteLocal -or (($b[0] -band 0xFE) -eq 0xFC))
+    }
+    function Write-Testers([string[]]$Addresses) {
+        $head = @('# Tester addresses allowed to open https://dev.mopboss513.com (one per line).',
+                  '# A single public address (203.0.113.7) or a network with its mask (203.0.113.0 255.255.255.0).',
+                  '# After editing, run Repair-MopBossDev.ps1 again.')
+        [IO.File]::WriteAllLines($Testers, [string[]]($head + $Addresses), (New-Object Text.UTF8Encoding($false)))
+        Say "Saved $Testers with $($Addresses.Count) address(es)." 'OK'
+    }
+    function Read-Testers {
+        $list = New-Object System.Collections.Generic.List[object]
+        foreach ($line in Get-Content -LiteralPath $Testers) {
+            $t = ($line -replace '#.*$', '').Trim()
+            if (-not $t) { continue }
+            $parts = $t -split '\s+'
+            $ip = $null; $mask = $null
+            if (-not [Net.IPAddress]::TryParse($parts[0], [ref]$ip)) { throw "tester-ips.txt: '$($parts[0])' is not an IP address." }
+            if ($parts.Count -gt 1 -and -not [Net.IPAddress]::TryParse($parts[1], [ref]$mask)) { throw "tester-ips.txt: '$($parts[1])' is not a subnet mask." }
+            if ($ip.ToString() -in '0.0.0.0', '::' -or ($mask -and $mask.ToString() -eq '0.0.0.0')) { throw 'tester-ips.txt may not allow every address.' }
+            if (Test-PrivateIp $ip) { Say "Ignoring $($ip.ToString()) in tester-ips.txt: a home-network address, not what the server sees." 'WARN'; continue }
+            $list.Add(@($ip.ToString(), $(if ($mask) { $mask.ToString() } else { $null })))
+        }
+        return , $list
+    }
+    function Request-Testers {
+        $answer = Read-Host 'PUBLIC IP address(es) allowed to open https://dev.mopboss513.com, comma separated (on your PC, search "what is my IP")'
+        return , [string[]]@(([string]$answer) -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    }
     if (-not (Test-Path $Testers)) {
         $found = @()
         if (Test-Path $siteConfig) {
-            try { [xml]$old = Get-Content -LiteralPath $siteConfig -Raw; $found = @($old.SelectNodes('//ipSecurity/add[@allowed!="false"]') | ForEach-Object { ($_.ipAddress + ' ' + $_.subnetMask).Trim() }) } catch { $found = @() }
+            try { [xml]$oldConfig = Get-Content -LiteralPath $siteConfig -Raw; $found = @($oldConfig.SelectNodes('//ipSecurity/add[@allowed!="false"]') | ForEach-Object { ($_.ipAddress + ' ' + $_.subnetMask).Trim() }) } catch { $found = @() }
         }
         $found = @($found | Where-Object { $_ -and $_ -notmatch '^(127\.0\.0\.1|::1)\b' })
-        if ($found.Count -eq 0) {
-            $answer = Read-Host 'Public IP address(es) allowed to open https://dev.mopboss513.com (comma separated, e.g. your home IP)'
-            $found = @($answer -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-        }
-        $head = @('# Tester addresses allowed to open https://dev.mopboss513.com (one per line).',
-                  '# A single address (203.0.113.7) or a network with its mask (203.0.113.0 255.255.255.0).',
-                  '# After editing, run Repair-MopBossDev.ps1 again.')
-        [IO.File]::WriteAllLines($Testers, [string[]]($head + $found), (New-Object Text.UTF8Encoding($false)))
-        Say "Created $Testers with $($found.Count) address(es)." 'OK'
+        if ($found.Count -eq 0) { $found = Request-Testers }
+        Write-Testers ([string[]]$found)
     }
-    $allow = New-Object System.Collections.Generic.List[object]
-    foreach ($line in Get-Content -LiteralPath $Testers) {
-        $t = ($line -replace '#.*$', '').Trim()
-        if (-not $t) { continue }
-        $parts = $t -split '\s+'
-        $ip = $null; $mask = $null
-        if (-not [Net.IPAddress]::TryParse($parts[0], [ref]$ip)) { throw "tester-ips.txt: '$($parts[0])' is not an IP address." }
-        if ($parts.Count -gt 1 -and -not [Net.IPAddress]::TryParse($parts[1], [ref]$mask)) { throw "tester-ips.txt: '$($parts[1])' is not a subnet mask." }
-        if ($ip.ToString() -in '0.0.0.0', '::' -or ($mask -and $mask.ToString() -eq '0.0.0.0')) { throw 'tester-ips.txt may not allow every address.' }
-        $allow.Add(@($ip.ToString(), $(if ($mask) { $mask.ToString() } else { $null })))
+    $allow = Read-Testers
+    if ($allow.Count -eq 0) {
+        Say 'tester-ips.txt has no public address yet.' 'WARN'
+        Write-Testers (Request-Testers)
+        $allow = Read-Testers
     }
-    if ($allow.Count -eq 0) { throw 'tester-ips.txt lists no addresses: refusing to publish an open (or fully closed) site.' }
+    if ($allow.Count -eq 0) { throw 'tester-ips.txt lists no public addresses: refusing to publish an open (or fully closed) site.' }
     Say "Settings present and consistent; $($allow.Count) tester address(es)." 'OK'
 
     Say '4. Removing the separate MopBoss-Dev-API / MopBoss-Dev-Web sites (definitions only)'
