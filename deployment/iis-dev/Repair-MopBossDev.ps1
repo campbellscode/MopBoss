@@ -439,7 +439,8 @@ try {
     $isAdmin = $false
     if ($PublishUser) {
         $short = ($PublishUser -split '\\')[-1]
-        $isAdmin = @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction SilentlyContinue | Where-Object { ($_.Name -split '\\')[-1] -ieq $short }).Count -gt 0
+        try { $isAdmin = @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction SilentlyContinue | Where-Object { ($_.Name -split '\\')[-1] -ieq $short }).Count -gt 0 }
+        catch { $isAdmin = @(& net.exe localgroup Administrators 2>$null | Where-Object { ($_.Trim() -split '\\')[-1] -ieq $short }).Count -gt 0 }   # Get-LocalGroupMember fails on orphaned members
         $scope = @($scopes | Where-Object { [string]$_['path'] -ieq "/$SiteName" })
         if ($scope.Count -eq 0) { $sc = $scopes.CreateElement('scope'); $sc['path'] = "/$SiteName"; $scopes.Add($sc) | Out-Null; $scope = @($sc) }
         $members = $scope[0].GetCollection()
