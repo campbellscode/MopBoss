@@ -193,7 +193,8 @@ try {
         $sqlPw = Read-Host -AsSecureString 'Password of the SQL login mbdev_runtime'
         $plainSql = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sqlPw))
         $csb = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
-        $csb['Data Source'] = $sql; $csb['Initial Catalog'] = 'MB-Dev'; $csb['User ID'] = 'mbdev_runtime'; $csb['Password'] = $plainSql
+        # [string]: Read-Host output is PSObject-wrapped, which the builder's indexer rejects.
+        $csb['Data Source'] = [string]$sql; $csb['Initial Catalog'] = 'MB-Dev'; $csb['User ID'] = 'mbdev_runtime'; $csb['Password'] = [string]$plainSql
         $csb['Encrypt'] = $true; $csb['TrustServerCertificate'] = $true; $csb['Application Name'] = 'MopBoss-Dev-API'
         $pfxPassword = New-Secret 32
         $cert = New-SelfSignedCertificate -Subject 'CN=MopBoss-Dev Data Protection' -KeyAlgorithm RSA -KeyLength 3072 -KeySpec KeyExchange `
