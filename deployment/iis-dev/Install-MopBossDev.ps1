@@ -3,27 +3,28 @@
   One-time (and repeatable) server setup for the Mop Boss hosted development site. Administrator only.
 
 .DESCRIPTION
-  Run each step in order on the VPS from an elevated Windows PowerShell 5.1 window, in the folder
-  that holds this script. The default step is Preflight, which changes nothing. Every step only
-  touches Mop Boss objects:
+  Prepares IIS on the VPS so the MopBoss-Dev publish profile in Visual Studio can deploy the whole
+  application with Web Deploy. Run each step once, in order, from an elevated Windows PowerShell 5.1
+  window in the folder that holds this script. The default step is Preflight, which changes nothing.
+  Every step only touches Mop Boss objects:
 
     Preflight   Read-only report: IIS features and modules, .NET 10 Hosting Bundle, Node.js,
-                GitHub CLI, WinSW, port conflicts, the existing dev.mopboss513 site and its HTTPS
-                binding, ARR proxy state, the deploy account, firewall.
+                Web Deploy and the Web Management Service, port conflicts, the existing
+                dev.mopboss513 site and its HTTPS binding, ARR proxy state, the deploy account, firewall.
     Folders     C:\MopBoss-Dev and its sub-folders with explicit permissions (inheritance off).
     Settings    config\api.settings.json, config\web.runtime.env (generated site secret) and the
                 Data Protection certificate config\dataprotection.pfx (generated if missing).
                 Existing files are never overwritten.
     ApiSite     Application pool MopBoss-Dev-API (no managed code, always running, environment
                 HostedDevelopment, settings file) and site MopBoss-Dev-API on 127.0.0.1:5100.
+    WebSite     Application pool MopBoss-Dev-Web (no managed code, always running) and site
+                MopBoss-Dev-Web on 127.0.0.1:3100: node.exe run by the ASP.NET Core Module.
     Proxy       The dev.mopboss513 site's web.config from templates\proxy.web.config and
                 config\tester-ips.txt; unlocks ipSecurity and two rewrite server variables for
                 that site only. Previous web.config is backed up to backups\proxy.
-    WebService  Windows service MopBoss-Dev-Web (WinSW, virtual account NT SERVICE\MopBoss-Dev-Web)
-                and the deploy account's start/stop/query right on it (and nothing else).
-    Agent       Copies the deployment scripts to deploy\ (read-only for the deploy account) and
-                registers the scheduled task \MopBoss\MopBoss-Dev-Deploy-Agent as the deploy account.
-    Token       Stores the agent's GitHub token encrypted (DPAPI, machine scope) and checks it.
+    WebDeploy   Lets the deploy account publish to MopBoss-Dev-API and MopBoss-Dev-Web (IIS Manager
+                Permissions on those two sites only) and makes sure Web Deploy lets non-administrators
+                copy content, as themselves, to the sites they are permitted on.
 
 .EXAMPLE
   .\Install-MopBossDev.ps1                       # preflight only
@@ -32,11 +33,10 @@
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [ValidateSet('Preflight', 'Folders', 'Settings', 'ApiSite', 'Proxy', 'WebService', 'Agent', 'Token')]
+    [ValidateSet('Preflight', 'Folders', 'Settings', 'ApiSite', 'WebSite', 'Proxy', 'WebDeploy')]
     [string]$Step = 'Preflight',
     [string]$Root,
     [string]$DeployAccount = 'mopboss-deploy',
-    [string]$WinSWPath,
     [switch]$EnableArrProxy
 )
 Set-StrictMode -Version 2.0
@@ -44,11 +44,11 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'MopBossDev.psm1') -Force
 $config = Get-MbConfig -Root $Root
 $R = $config.Root
-$WinSWSha256 = '77bc980a0ad882ada588d7682ad4281fcdf4a540e6dd599e35d3a28d1f622448'   # WinSW v2.14.2 WinSW-x64.exe (GitHub release digest)
 $PoolIdentity = "IIS AppPool\$($config.ApiPool)"
-$ServiceIdentity = "NT SERVICE\$($config.WebService)"
+$WebIdentity = "IIS AppPool\$($config.WebPool)"
 $Admins = '*S-1-5-32-544'
 $System = '*S-1-5-18'
+$MsDeploy = Join-Path $env:ProgramFiles 'IIS\Microsoft Web Deploy V3\msdeploy.exe'
 
 function Assert-Admin {
     $id = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
@@ -74,6 +74,36 @@ function New-Secret([int]$Bytes = 48) {
 }
 function Import-IisModule {
     Import-Module WebAdministration -ErrorAction Stop
+}
+function Set-LoopbackSite([string]$SiteName, [string]$Pool, [int]$Port, [string]$Folder) {
+    <# Creates the site on http://127.0.0.1:<Port> only, or checks that an existing one matches. #>
+    $existing = Get-Website -Name $SiteName -ErrorAction SilentlyContinue
+    if (-not $existing) {
+        if ($PSCmdlet.ShouldProcess($SiteName, "Create site on 127.0.0.1:$Port")) {
+            New-Website -Name $SiteName -PhysicalPath $Folder -ApplicationPool $Pool -IPAddress '127.0.0.1' -Port $Port -HostHeader '' | Out-Null
+        }
+    } else {
+        $b = @(Get-WebBinding -Name $SiteName)
+        if ($b.Count -ne 1 -or $b[0].bindingInformation -ne "127.0.0.1:${Port}:" -or $existing.physicalPath -ne $Folder) {
+            throw "Site $SiteName exists with unexpected bindings or folder; fix it by hand (expected http 127.0.0.1:$Port, $Folder)."
+        }
+    }
+    if ((Get-WebGlobalModule | ForEach-Object Name) -contains 'ApplicationInitializationModule') {
+        Set-ItemProperty "IIS:\Sites\$SiteName" -Name applicationDefaults.preloadEnabled -Value $true
+    }
+}
+function Set-NoManagedPool([string]$Pool) {
+    <# No managed code, application pool identity, always running, never recycled on a timer. #>
+    if (-not (Test-Path "IIS:\AppPools\$Pool")) {
+        if ($PSCmdlet.ShouldProcess($Pool, 'Create application pool')) { New-WebAppPool -Name $Pool | Out-Null }
+    }
+    $pp = "IIS:\AppPools\$Pool"
+    Set-ItemProperty $pp -Name managedRuntimeVersion -Value ''
+    Set-ItemProperty $pp -Name startMode -Value 'AlwaysRunning'
+    Set-ItemProperty $pp -Name processModel.identityType -Value 'ApplicationPoolIdentity'
+    Set-ItemProperty $pp -Name processModel.loadUserProfile -Value $true
+    Set-ItemProperty $pp -Name processModel.idleTimeout -Value ([TimeSpan]::Zero)
+    Set-ItemProperty $pp -Name recycling.periodicRestart.time -Value ([TimeSpan]::Zero)
 }
 
 switch ($Step) {
@@ -101,7 +131,7 @@ switch ($Step) {
         if ($site) {
             Check ($site.physicalPath -ieq (Split-Path $config.ProxyWebConfig)) "Its folder is $($site.physicalPath)." "Its folder is $($site.physicalPath), expected $(Split-Path $config.ProxyWebConfig)."
             $https = @(Get-WebBinding -Name $config.ProxySite -Protocol https)
-            Check ($https.Count -gt 0) 'It has an HTTPS binding.' 'It has no HTTPS binding yet (see README: HTTPS certificate).'
+            Check ($https.Count -gt 0) 'It has an HTTPS binding.' 'It has no HTTPS binding yet (see README section 3).'
             foreach ($b in $https) {
                 $hash = $b.certificateHash
                 if ($hash) {
@@ -112,7 +142,7 @@ switch ($Step) {
             Check ($site.applicationPool -eq 'MopBoss-Dev') 'It runs in application pool MopBoss-Dev.' "It runs in application pool $($site.applicationPool)." -Warn
         }
         foreach ($port in $config.ApiPort, $config.WebPort) {
-            $owners = @(Get-WebBinding | Where-Object { $_.bindingInformation -match ":$($port):" } | ForEach-Object { $_.ItemXPath -replace ".*name='([^']+)'.*", '$1' } | Where-Object { $_ -ne $config.ApiSite })
+            $owners = @(Get-WebBinding | Where-Object { $_.bindingInformation -match ":$($port):" } | ForEach-Object { $_.ItemXPath -replace ".*name='([^']+)'.*", '$1' } | Where-Object { $_ -notin $config.ApiSite, $config.WebSite })
             Check ($owners.Count -eq 0) "No other IIS site binds port $port." "Port $port is bound by IIS site(s): $($owners -join ', ')."
         }
     }
@@ -120,28 +150,31 @@ switch ($Step) {
     Check ($dotnet.Count -gt 0) "ASP.NET Core 10 runtime: $($dotnet[-1])" 'ASP.NET Core 10 runtime missing (.NET 10 Hosting Bundle).'
     $nodeVersion = if (Test-Path $config.Node) { (& $config.Node --version) } else { '' }
     Check ($nodeVersion -match '^v(2[2-9]|[3-9]\d)\.') "Node.js $nodeVersion" "Node.js 22 LTS or later not found at $($config.Node)."
-    Check (Test-Path $config.GitHubCli) 'GitHub CLI installed (verifies build provenance).' "GitHub CLI not found at $($config.GitHubCli)."
+    Check (Test-Path $MsDeploy) 'Web Deploy is installed.' "Web Deploy 3.6 or later not found ($MsDeploy)."
+    $wmsvc = Get-Service WMSVC -ErrorAction SilentlyContinue
+    Check ([bool]$wmsvc -and $wmsvc.Status -eq 'Running') 'Web Management Service (WMSVC) is running.' 'Web Management Service (WMSVC) is not installed or not running.'
+    $wm = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\WebManagement\Server' -ErrorAction SilentlyContinue
+    $remote = $wm -and ($wm.PSObject.Properties.Name -contains 'EnableRemoteManagement') -and $wm.EnableRemoteManagement -eq 1
+    Check $remote 'Web Management Service accepts remote connections.' 'Web Management Service does not accept remote connections (IIS Manager > server > Management Service).'
     foreach ($port in $config.ApiPort, $config.WebPort) {
         $l = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)
         $mine = $false
         if ($l.Count -gt 0) {
             $p = Get-Process -Id $l[0].OwningProcess -ErrorAction SilentlyContinue
-            $mine = $p -and ($p.ProcessName -in 'node', 'MopBoss-Dev-Web', 'System', 'w3wp')
+            $mine = $p -and ($p.ProcessName -in 'node', 'System', 'w3wp')
         }
-        Check ($l.Count -eq 0 -or $mine) "Port $port is free (or ours)." "Port $port is already used by process $($l[0].OwningProcess)."
+        $owner = if ($l.Count -gt 0) { $l[0].OwningProcess } else { $null }
+        Check ($l.Count -eq 0 -or $mine) "Port $port is free (or ours)." "Port $port is already used by process $owner."
         $open = @(Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True -ErrorAction SilentlyContinue | Where-Object { ($_ | Get-NetFirewallPortFilter).LocalPort -contains [string]$port })
-        Check ($open.Count -eq 0) "No inbound firewall rule opens port $port." "Firewall rule '$($open[0].DisplayName)' opens internal port $port."
+        $rule = if ($open.Count -gt 0) { $open[0].DisplayName } else { $null }
+        Check ($open.Count -eq 0) "No inbound firewall rule opens port $port." "Firewall rule '$rule' opens internal port $port."
     }
     $acct = Get-LocalUser -Name $DeployAccount -ErrorAction SilentlyContinue
-    Check ([bool]$acct) "Deploy account $DeployAccount exists." "Local account $DeployAccount does not exist (see README: Deployment identity)."
+    Check ([bool]$acct) "Deploy account $DeployAccount exists." "Local account $DeployAccount does not exist (see README section 3)."
     if ($acct) {
         $isAdmin = @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "*\$DeployAccount" }).Count -gt 0
         Check (-not $isAdmin) 'Deploy account is not an administrator.' 'Deploy account is a member of Administrators: remove it.'
     }
-    $winsw = Join-Path $R 'service\MopBoss-Dev-Web.exe'
-    if ($WinSWPath) { $winsw = $WinSWPath }
-    if (Test-Path $winsw) { Check ((Get-MbSha256 $winsw) -eq $WinSWSha256) 'WinSW v2.14.2 x64 verified.' "WinSW at $winsw does not match the v2.14.2 SHA-256." }
-    else { Say "WinSW not found yet ($winsw); needed for -Step WebService." 'WARN' }
     if ($issues -gt 0) { Say "$issues problem(s) to fix before installing." 'FAIL'; exit 1 }
     Say 'Preflight passed.' 'OK'
 }
@@ -150,23 +183,16 @@ switch ($Step) {
     Assert-Admin
     if (-not (Get-LocalUser -Name $DeployAccount -ErrorAction SilentlyContinue)) { throw "Create the local account $DeployAccount first (README)." }
     $D = "$env:COMPUTERNAME\$DeployAccount"
-    foreach ($sub in 'api', 'web', 'releases', 'incoming', 'state', 'state\agent', 'logs\deploy', 'logs\web', 'config', 'service', 'deploy', 'data\media', 'data\web', 'backups\proxy') {
+    foreach ($sub in 'api', 'web', 'config', 'state', 'data\media', 'data\web', 'logs\web', 'backups\proxy') {
         New-Item -ItemType Directory -Force -Path (Join-Path $R $sub) | Out-Null
     }
     Set-Acl2 $R @("${D}:(RX)") -Reset                                     # deploy: traverse and read the root only
-    foreach ($m in 'api', 'web', 'releases', 'incoming', 'state', 'logs\deploy') { Set-Acl2 (Join-Path $R $m) @("${D}:(OI)(CI)M") }
-    Set-Acl2 (Join-Path $R 'deploy') @("${D}:(OI)(CI)RX")                 # scripts: read and run, never change
-    & icacls (Join-Path $R 'config') /remove:g $D | Out-Null              # config: per-file grants only (Settings step)
-    & icacls (Join-Path $R 'service') /remove:g $D | Out-Null
-    & icacls (Join-Path $R 'data') /remove:g $D | Out-Null
-    & icacls (Join-Path $R 'logs\web') /remove:g $D | Out-Null
-    & icacls (Join-Path $R 'backups') /remove:g $D | Out-Null
-    Say "Folders under $R created; inherited permissions removed; deploy account limited to api, web, releases, incoming, state, logs\deploy." 'OK'
+    foreach ($m in 'api', 'web') { Set-Acl2 (Join-Path $R $m) @("${D}:(OI)(CI)M") }   # Web Deploy copies as this account
+    Say "Folders under $R created; inherited permissions removed; deploy account may change api and web only." 'OK'
 }
 
 'Settings' {
     Assert-Admin
-    $D = "$env:COMPUTERNAME\$DeployAccount"
     $settings = $config.Paths.ApiSettings
     $runtime = $config.Paths.WebRuntime
     $pfx = Join-Path $R 'config\dataprotection.pfx'
@@ -196,13 +222,15 @@ switch ($Step) {
             '# After editing, run: .\Install-MopBossDev.ps1 -Step Proxy')
         Say "Created ${ips}: add the tester addresses, then run -Step Proxy." 'WARN'
     }
-    # Permissions: runtime identities read their own settings; the deploy account reads the API's
-    # (it runs the new build's schema check with them); nobody else.
+    # Permissions: administrators, and each site's own pool for its own settings (granted by the
+    # ApiSite and WebSite steps); nobody else. The deploy account never reads them.
     foreach ($f in $settings, $pfx, $runtime, $ips) { if (Test-Path $f) { & icacls $f /inheritance:r /grant:r "${Admins}:F" "${System}:F" | Out-Null } }
-    & icacls $settings /grant "${D}:R" | Out-Null
-    & icacls $pfx /grant "${D}:R" | Out-Null
+    Import-Module WebAdministration -ErrorAction SilentlyContinue
     if ((Get-Command Get-WebAppPoolState -ErrorAction SilentlyContinue) -and (Test-Path "IIS:\AppPools\$($config.ApiPool)")) {
         & icacls $settings /grant "${PoolIdentity}:R" | Out-Null; & icacls $pfx /grant "${PoolIdentity}:R" | Out-Null
+    }
+    if ((Get-Command Get-WebAppPoolState -ErrorAction SilentlyContinue) -and (Test-Path "IIS:\AppPools\$($config.WebPool)") -and (Test-Path $runtime)) {
+        & icacls $runtime /grant "${WebIdentity}:R" | Out-Null
     }
     # Validate without printing values.
     $raw = Get-Content -LiteralPath $settings -Raw
@@ -217,44 +245,41 @@ switch ($Step) {
 'ApiSite' {
     Assert-Admin; Import-IisModule
     $pool = $config.ApiPool; $siteName = $config.ApiSite
-    if (-not (Test-Path "IIS:\AppPools\$pool")) {
-        if ($PSCmdlet.ShouldProcess($pool, 'Create application pool')) { New-WebAppPool -Name $pool | Out-Null }
-    }
-    $pp = "IIS:\AppPools\$pool"
-    Set-ItemProperty $pp -Name managedRuntimeVersion -Value ''
-    Set-ItemProperty $pp -Name startMode -Value 'AlwaysRunning'
-    Set-ItemProperty $pp -Name processModel.identityType -Value 'ApplicationPoolIdentity'
-    Set-ItemProperty $pp -Name processModel.loadUserProfile -Value $true
-    Set-ItemProperty $pp -Name processModel.idleTimeout -Value ([TimeSpan]::Zero)
-    Set-ItemProperty $pp -Name recycling.periodicRestart.time -Value ([TimeSpan]::Zero)
+    Set-NoManagedPool $pool
     $filter = "system.applicationHost/applicationPools/add[@name='$pool']/environmentVariables"
     foreach ($kv in @(@('ASPNETCORE_ENVIRONMENT', $config.AspNetEnvironment), @('MOPBOSS_SETTINGS_FILE', $config.Paths.ApiSettings))) {
         Remove-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter $filter -Name '.' -AtElement @{ name = $kv[0] } -ErrorAction SilentlyContinue
         Add-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter $filter -Name '.' -Value @{ name = $kv[0]; value = $kv[1] }
     }
-    $existing = Get-Website -Name $siteName -ErrorAction SilentlyContinue
-    if (-not $existing) {
-        if ($PSCmdlet.ShouldProcess($siteName, "Create site on 127.0.0.1:$($config.ApiPort)")) {
-            New-Website -Name $siteName -PhysicalPath $config.Paths.Api -ApplicationPool $pool -IPAddress '127.0.0.1' -Port $config.ApiPort -HostHeader '' | Out-Null
-        }
-    } else {
-        $b = @(Get-WebBinding -Name $siteName)
-        if ($b.Count -ne 1 -or $b[0].bindingInformation -ne "127.0.0.1:$($config.ApiPort):" -or $existing.physicalPath -ne $config.Paths.Api) {
-            throw "Site $siteName exists with unexpected bindings or folder; fix it by hand (expected http 127.0.0.1:$($config.ApiPort), $($config.Paths.Api))."
-        }
-    }
-    if ((Get-WebGlobalModule | ForEach-Object Name) -contains 'ApplicationInitializationModule') {
-        Set-ItemProperty "IIS:\Sites\$siteName" -Name applicationDefaults.preloadEnabled -Value $true
-    }
-    if (-not (Test-Path (Join-Path $config.Paths.Api 'MopBoss.Server.dll'))) {
-        Copy-Item (Join-Path $PSScriptRoot 'templates\app_offline.htm') (Join-Path $config.Paths.Api 'app_offline.htm') -Force
-    }
+    Set-LoopbackSite $siteName $pool $config.ApiPort $config.Paths.Api
     & icacls $config.Paths.Api /grant "${PoolIdentity}:(OI)(CI)RX" | Out-Null
     & icacls (Join-Path $R 'data\media') /grant "${PoolIdentity}:(OI)(CI)M" | Out-Null
     & icacls $R /grant "${PoolIdentity}:(RX)" | Out-Null
     & icacls (Join-Path $R 'config') /grant "${PoolIdentity}:(RX)" | Out-Null
     foreach ($f in $config.Paths.ApiSettings, (Join-Path $R 'config\dataprotection.pfx')) { if (Test-Path $f) { & icacls $f /grant "${PoolIdentity}:R" | Out-Null } }
     Say "Pool $pool (HostedDevelopment, settings file, always running) and site $siteName on http://127.0.0.1:$($config.ApiPort) are ready." 'OK'
+}
+
+'WebSite' {
+    Assert-Admin; Import-IisModule
+    $modules = @(Get-WebGlobalModule | ForEach-Object Name)
+    if ($modules -notcontains 'AspNetCoreModuleV2') { throw 'The ASP.NET Core Module V2 (.NET 10 Hosting Bundle) is required.' }
+    if (-not (Test-Path $config.Node)) { throw "Node.js not found at $($config.Node)." }
+    if (-not (Test-Path $config.Paths.WebRuntime)) { throw "Run -Step Settings first ($($config.Paths.WebRuntime) is missing)." }
+    $pool = $config.WebPool; $siteName = $config.WebSite
+    Set-NoManagedPool $pool
+    Set-LoopbackSite $siteName $pool $config.WebPort $config.Paths.Web
+    # The website (node, started by IIS as the pool identity) reads its program and its settings,
+    # writes its content snapshot and its logs; nothing else.
+    & icacls $config.Paths.Web /grant "${WebIdentity}:(OI)(CI)RX" | Out-Null
+    & icacls $R /grant "${WebIdentity}:(RX)" | Out-Null
+    & icacls (Join-Path $R 'config') /grant "${WebIdentity}:(RX)" | Out-Null
+    & icacls $config.Paths.WebRuntime /grant "${WebIdentity}:R" | Out-Null
+    & icacls (Join-Path $R 'data') /grant "${WebIdentity}:(RX)" | Out-Null
+    & icacls (Join-Path $R 'data\web') /grant "${WebIdentity}:(OI)(CI)M" | Out-Null
+    & icacls (Join-Path $R 'logs') /grant "${WebIdentity}:(RX)" | Out-Null
+    & icacls (Join-Path $R 'logs\web') /grant "${WebIdentity}:(OI)(CI)M" | Out-Null
+    Say "Pool $pool (always running) and site $siteName on http://127.0.0.1:$($config.WebPort) are ready (node via the ASP.NET Core Module)." 'OK'
 }
 
 'Proxy' {
@@ -304,83 +329,64 @@ switch ($Step) {
         Say "Previous web.config saved as $backup."
     }
     Move-Item -LiteralPath $tmp -Destination $target -Force
-    & icacls $target /grant "$env:COMPUTERNAME\$($DeployAccount):R" | Out-Null   # the agent checks the guard before deploying
     Say "Proxy configured: $($entries.Count) tester address(es); /api and /media to :$($config.ApiPort), the rest to :$($config.WebPort); HTTPS only; noindex." 'OK'
 }
 
-'WebService' {
-    Assert-Admin
-    $svcDir = Join-Path $R 'service'
-    $exe = Join-Path $svcDir 'MopBoss-Dev-Web.exe'
-    if ($WinSWPath) { Copy-Item -LiteralPath $WinSWPath -Destination $exe -Force }
-    if (-not (Test-Path $exe)) { throw 'Give -WinSWPath (WinSW-x64.exe v2.14.2).' }
-    if ((Get-MbSha256 $exe) -ne $WinSWSha256) { Remove-Item $exe -Force; throw 'WinSW does not match the v2.14.2 x64 SHA-256; removed.' }
-    if (-not (Test-Path $config.Node)) { throw "Node.js not found at $($config.Node)." }
-    $vars = Read-MbRuntimeEnv $config.Paths.WebRuntime
-    $esc = { param($s) [System.Security.SecurityElement]::Escape([string]$s) }
-    $envXml = ($vars.Keys | ForEach-Object { '  <env name="{0}" value="{1}" />' -f (& $esc $_), (& $esc $vars[$_]) }) -join "`r`n"
-    $xml = Render 'MopBoss-Dev-Web.template.xml' @{ ROOT = $R; NODE = $config.Node; WEB_PORT = $config.WebPort; ENV = $envXml }
-    $xmlPath = Join-Path $svcDir 'MopBoss-Dev-Web.xml'
-    Set-Content -LiteralPath $xmlPath -Value $xml -Encoding UTF8
-    & icacls $svcDir /inheritance:r /grant:r "${Admins}:(OI)(CI)F" "${System}:(OI)(CI)F" | Out-Null
-    $svc = Get-Service -Name $config.WebService -ErrorAction SilentlyContinue
-    if (-not $svc) {
-        & $exe install | Out-Null
-        if ($LASTEXITCODE) { throw 'WinSW install failed.' }
-        & sc.exe config $config.WebService obj= $ServiceIdentity start= delayed-auto | Out-Null
-        if ($LASTEXITCODE) { throw 'Could not set the service account.' }
-        Say "Service $($config.WebService) installed, running as $ServiceIdentity."
-    } else { Say "Service $($config.WebService) exists; definition refreshed." }
-    & icacls $svcDir /grant "${ServiceIdentity}:(OI)(CI)RX" | Out-Null
-    & icacls $config.Paths.Web /grant "${ServiceIdentity}:(OI)(CI)RX" | Out-Null
-    & icacls (Join-Path $R 'data\web') /grant "${ServiceIdentity}:(OI)(CI)M" | Out-Null
-    & icacls (Join-Path $R 'logs\web') /grant "${ServiceIdentity}:(OI)(CI)M" | Out-Null
-    & icacls $R /grant "${ServiceIdentity}:(RX)" | Out-Null
-    & icacls (Join-Path $R 'data') /grant "${ServiceIdentity}:(RX)" | Out-Null
-    & icacls (Join-Path $R 'logs') /grant "${ServiceIdentity}:(RX)" | Out-Null
-    # Delegate start/stop/query of THIS service to the deploy account (CC LC LO RP WP RC); nothing else.
-    $sid = (New-Object Security.Principal.NTAccount("$env:COMPUTERNAME\$DeployAccount")).Translate([Security.Principal.SecurityIdentifier]).Value
-    $sddl = ((& sc.exe sdshow $config.WebService) -join '').Trim()
-    if ($sddl -notmatch [regex]::Escape($sid)) {
-        $ace = "(A;;CCLCLORPWPRC;;;$sid)"
-        $new = if ($sddl -match 'S:') { $sddl -replace 'S:', "${ace}S:" } else { $sddl + $ace }
-        & sc.exe sdset $config.WebService $new | Out-Null
-        if ($LASTEXITCODE) { throw 'Could not delegate service control to the deploy account.' }
+'WebDeploy' {
+    Assert-Admin; Import-IisModule
+    if (-not (Test-Path $MsDeploy)) { throw "Web Deploy 3.6 or later is not installed ($MsDeploy)." }
+    $wm = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\WebManagement\Server' -ErrorAction SilentlyContinue
+    if (-not $wm -or -not ($wm.PSObject.Properties.Name -contains 'EnableRemoteManagement') -or $wm.EnableRemoteManagement -ne 1) {
+        throw 'The Web Management Service does not accept remote connections (IIS Manager > server > Management Service).'
     }
-    if ((Get-Service $config.WebService).Status -eq 'Running') { Restart-Service $config.WebService }
-    Say "Service ready; the deploy account may start, stop and query only this service." 'OK'
-}
+    if (-not (Get-LocalUser -Name $DeployAccount -ErrorAction SilentlyContinue)) { throw "Create the local account $DeployAccount first (README)." }
+    $user = "$env:COMPUTERNAME\$DeployAccount"
 
-'Agent' {
-    Assert-Admin
-    $dest = Join-Path $R 'deploy'
-    foreach ($f in 'MopBossDev.psm1', 'Update-MopBossDev.ps1', 'Restore-MopBossDev.ps1', 'Test-MopBossDev.ps1', 'Install-MopBossDev.ps1', 'README.md') {
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $dest -Force
+    # IIS Manager Permissions: the deploy account may publish to these two sites, no others.
+    [void][Reflection.Assembly]::LoadWithPartialName('Microsoft.Web.Management')
+    foreach ($site in $config.ApiSite, $config.WebSite) {
+        if (-not (Get-Website -Name $site -ErrorAction SilentlyContinue)) { throw "Site $site not found: run -Step ApiSite and -Step WebSite first." }
+        $have = @()
+        try { $have = @([Microsoft.Web.Management.Server.ManagementAuthorization]::GetAuthorizedUsers($site, $false, 0, [int]::MaxValue) | Where-Object { $_.Name -ieq $user }) }
+        catch { Say "Could not list IIS Manager Permissions on $site ($($_.Exception.Message)); granting." 'WARN' }
+        if ($have.Count -eq 0) {
+            if ($PSCmdlet.ShouldProcess($site, "IIS Manager Permission for $user")) {
+                try { [Microsoft.Web.Management.Server.ManagementAuthorization]::Grant($user, $site, $false) | Out-Null }
+                catch { if ($_.Exception.Message -notmatch 'already|exist') { throw } }
+            }
+            Say "$user may publish to $site." 'OK'
+        } else { Say "$user may already publish to $site." }
     }
-    New-Item -ItemType Directory -Force -Path (Join-Path $dest 'templates') | Out-Null
-    Copy-Item -Path (Join-Path $PSScriptRoot 'templates\*') -Destination (Join-Path $dest 'templates') -Force
-    Get-ChildItem $dest -Recurse -File | Unblock-File
-    $xml = Render 'MopBoss-Dev-Deploy-Agent.task.xml' @{ ROOT = $R; DEPLOY_ACCOUNT = "$env:COMPUTERNAME\$DeployAccount" }
-    $cred = Get-Credential -UserName "$env:COMPUTERNAME\$DeployAccount" -Message 'Password of the deploy account (stored by Task Scheduler, not by these scripts)'
-    $plain = $cred.GetNetworkCredential().Password
-    try {
-        Register-ScheduledTask -TaskName 'MopBoss-Dev-Deploy-Agent' -TaskPath '\MopBoss\' -Xml $xml -User $cred.UserName -Password $plain -Force | Out-Null
-    } finally { $plain = $null }
-    Say "Scripts copied to $dest (read-only for the deploy account); task \MopBoss\MopBoss-Dev-Deploy-Agent registered (every 2 minutes, least privilege)." 'OK'
-}
 
-'Token' {
-    Assert-Admin
-    $t = Read-Host -AsSecureString 'Fine-grained GitHub token for the deploy agent (input hidden)'
-    Set-MbGitHubToken $config $t
-    $D = "$env:COMPUTERNAME\$DeployAccount"
-    & icacls $config.Paths.Token /inheritance:r /grant:r "${Admins}:F" "${System}:F" "${D}:R" | Out-Null
-    $token = Get-MbGitHubToken $config
-    try {
-        $repo = Invoke-RestMethod -Uri "https://api.github.com/repos/$($config.Repository)" -Headers @{ Authorization = "Bearer $token"; 'X-GitHub-Api-Version' = '2022-11-28' } -UseBasicParsing -UserAgent 'mopboss-dev-deploy-agent'
-        Invoke-MbGitHub $config $token "deployments?environment=$($config.Environment)&per_page=1" | Out-Null
-        Invoke-MbGitHub $config $token 'actions/artifacts?per_page=1' | Out-Null
-        Say "Token stored and works for $($repo.full_name) (deployments and Actions artifacts readable)." 'OK'
-    } catch { Say "Token stored, but a check failed: $($_.Exception.Message -replace '(?i)bearer\s+\S+', 'Bearer [redacted]')" 'FAIL'; exit 1 }
+    # Web Deploy delegation: non-administrators may copy content (contentPath, iisApp) only to
+    # sites they hold IIS Manager Permissions for ({userScope}), running as themselves, so the
+    # file permissions of the Folders step decide what they can change.
+    Add-Type -Path (Join-Path $env:windir 'System32\inetsrv\Microsoft.Web.Administration.dll')
+    $sm = New-Object Microsoft.Web.Administration.ServerManager
+    $rules = $sm.GetAdministrationConfiguration().GetSection('system.webServer/management/delegation').GetCollection()
+    $ok = $false
+    foreach ($r in $rules) {
+        $providers = @(([string]$r['providers']) -split '\s*,\s*')
+        $runAs = $r.GetChildElement('runAs')
+        if ($r['enabled'] -and $providers -contains 'contentPath' -and $providers -contains 'iisApp' -and $r['path'] -eq '{userScope}' -and [string]$runAs['identityType'] -eq 'CurrentUser') { $ok = $true }
+    }
+    if (-not $ok) {
+        if ($PSCmdlet.ShouldProcess('Web Deploy delegation', 'Add rule: contentPath, iisApp for {userScope} as the current user')) {
+            $rule = $rules.CreateElement('rule')
+            $rule['enabled'] = $true
+            $rule['providers'] = 'contentPath, iisApp'
+            $rule['actions'] = '*'
+            $rule['path'] = '{userScope}'
+            $rule['pathType'] = 'PathPrefix'
+            $rule.GetChildElement('runAs')['identityType'] = 'CurrentUser'
+            $perm = $rule.GetCollection('permissions').CreateElement('user')
+            $perm['name'] = '*'; $perm['isRole'] = $false; $perm['accessType'] = 'Allow'; $perm['pathType'] = 'PathPrefix'
+            $rule.GetCollection('permissions').Add($perm) | Out-Null
+            $rules.Add($rule) | Out-Null
+            $sm.CommitChanges()
+        }
+        Say 'Web Deploy delegation rule added (contentPath, iisApp; {userScope}; as the current user).' 'OK'
+    } else { Say 'Web Deploy delegation already lets permitted users copy content as themselves.' }
+    Say "Publish from Visual Studio with profile MopBoss-Dev as $DeployAccount." 'OK'
 }
 }

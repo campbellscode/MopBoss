@@ -40,5 +40,5 @@ backups/
 exports/
 *.export.csv
 
-# Deployment bundles built by deployment/iis-dev/Publish-MopBossDev.ps1
+# Website build output of the MopBoss-Dev publish profile (deployment/iis-dev/Build-MopBossDevWeb.ps1)
 /artifacts/
