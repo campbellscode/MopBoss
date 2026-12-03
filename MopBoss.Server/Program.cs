@@ -26,6 +26,8 @@ namespace MopBoss.Server
             var builder = WebApplication.CreateBuilder(args);
             var env = builder.Environment.EnvironmentName;
             var config = builder.Configuration;
+            SettingsFile.Add(config, config[SettingsFile.Variable]);
+            var hosted = StartupValidation.IsHosted(env);
 
             // ---------- Configuration checks: refuse to start rather than misbehave ----------
             var smtp = config.GetSection(SmtpOptions.Section).Get<SmtpOptions>() ?? new SmtpOptions();
@@ -152,7 +154,7 @@ namespace MopBoss.Server
                         }));
             });
 
-            if (builder.Environment.IsProduction())
+            if (hosted)
                 builder.Services.AddHsts(o => { o.MaxAge = TimeSpan.FromDays(365); o.IncludeSubDomains = true; });
 
             // ---------- Pipeline ----------
@@ -163,7 +165,7 @@ namespace MopBoss.Server
                 dbTarget!.Environment, dbTarget.Database,
                 smtp.IsConfigured ? "SMTP" : "not configured (logged only)",
                 proxy.IsConfigured ? "trusted from configured proxies" : "ignored");
-            if (app.Environment.IsProduction() && !proxy.IsConfigured)
+            if (hosted && !proxy.IsConfigured)
                 app.Logger.LogWarning(
                     "No trusted reverse proxy is configured. If the API runs behind a proxy, every visitor " +
                     "shares one rate-limit bucket; set ReverseProxy:KnownProxies or KnownNetworks.");
@@ -172,7 +174,7 @@ namespace MopBoss.Server
 
             app.UseExceptionHandler(); // ProblemDetails, no stack traces
             app.UseStatusCodePages();
-            if (app.Environment.IsProduction()) app.UseHsts();
+            if (hosted) app.UseHsts();
 
             app.Use(async (context, next) =>
             {
@@ -211,6 +213,8 @@ namespace MopBoss.Server
 
             if (args.Length > 0 && AdminProvisioning.Commands.Contains(args[0]))
                 return await AdminProvisioning.RunAsync(app.Services, args[0], args[1..], Console.Out);
+            if (args.Length > 0 && args[0] == SchemaCommand.Name)
+                return await SchemaCommand.RunAsync(app.Services, Console.Out);
 
             await app.RunAsync();
             return 0;

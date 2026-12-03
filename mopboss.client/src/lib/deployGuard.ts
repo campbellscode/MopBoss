@@ -150,6 +150,9 @@ export function securityHeaders(env: Env): Array<{ key: string; value: string }>
       key: 'Strict-Transport-Security',
       value: 'max-age=31536000; includeSubDomains',
     });
+  // Development and preview sites (e.g. dev.mopboss513.com) must never be indexed, whatever
+  // the proxy in front of them does.
+  else headers.push({ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' });
   return headers;
 }
 

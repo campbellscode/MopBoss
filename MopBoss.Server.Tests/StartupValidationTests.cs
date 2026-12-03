@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using MopBoss.Server.Configuration;
 
 namespace MopBoss.Server.Tests;
@@ -16,6 +17,9 @@ public class StartupValidationTests
     [InlineData("Testing", "MB-Dev", false)]
     [InlineData("Testing", "MB-Prod", false)]
     [InlineData("Staging", "MB-Prod", false)]
+    [InlineData("HostedDevelopment", "MB-Dev", true)]
+    [InlineData("HostedDevelopment", "MB-Prod", false)]
+    [InlineData("HostedDevelopment", "MopBossTest_123", false)]
     [InlineData("Testing", "MopBossTest_123", true)]
     public void Each_environment_may_only_target_its_own_database(string environment, string database, bool ok)
     {
@@ -133,6 +137,91 @@ public class StartupValidationTests
         Assert.NotEmpty(StartupValidation.ValidateSiteOrigins("Production", ["http://www.example.test"]));
         Assert.NotEmpty(StartupValidation.ValidateSiteOrigins("Production", ["https://www.example.test/path"]));
         Assert.Empty(StartupValidation.ValidateSiteOrigins("Production", ["https://www.example.test"]));
+    }
+
+    // ---------- Hosted development (dev.mopboss513.com): MB-Dev with Production's hardening ----------
+
+    private const string HostedDev = StartupValidation.HostedDevelopment;
+
+    [Fact]
+    public void The_hosted_development_site_needs_an_encrypted_connection_but_may_trust_a_local_certificate()
+    {
+        Assert.Contains(StartupValidation.ValidateDatabase(HostedDev, $"{Server}Database=MB-Dev;Encrypt=False").Errors,
+            e => e.Contains("encrypted"));
+        Assert.Empty(StartupValidation.ValidateDatabase(HostedDev, $"{Server}Database=MB-Dev;Encrypt=True;TrustServerCertificate=True").Errors);
+    }
+
+    [Fact]
+    public void The_hosted_development_site_can_only_ever_email_the_test_inbox()
+    {
+        Assert.Empty(StartupValidation.ValidateSmtp(HostedDev, new SmtpOptions())); // logs only
+        // Even a relay on the same machine needs the test inbox: the site is public.
+        Assert.Contains(StartupValidation.ValidateSmtp(HostedDev, Smtp("127.0.0.1", security: SmtpSecurity.None)),
+            e => e.Contains("DevelopmentRecipientOverride"));
+        Assert.Contains(StartupValidation.ValidateSmtp(HostedDev, Smtp("smtp.example.test")),
+            e => e.Contains("DevelopmentRecipientOverride"));
+        Assert.Contains(StartupValidation.ValidateSmtp(HostedDev, Smtp("smtp.example.test", "inbox@example.test", SmtpSecurity.None)),
+            e => e.Contains("StartTls"));
+        Assert.Contains(StartupValidation.ValidateSmtp(HostedDev, Smtp("smtp.example.test", "linda@example.test")),
+            e => e.Contains("separate test inbox"));
+        Assert.Empty(StartupValidation.ValidateSmtp(HostedDev, Smtp("smtp.example.test", "inbox@example.test")));
+        Assert.Empty(StartupValidation.ValidateSmtp(HostedDev, Smtp("127.0.0.1", "inbox@example.test", SmtpSecurity.None)));
+    }
+
+    [Fact]
+    public void The_hosted_development_site_gets_production_rules_for_origins_keys_secrets_and_photos()
+    {
+        var keys = new MopBoss.Server.Admin.KeyProtectionOptions();
+        Assert.Contains(StartupValidation.ValidateAdmin(HostedDev, new(), keys), e => e.Contains("Admin:PublicOrigin"));
+        Assert.Contains(StartupValidation.ValidateAdmin(HostedDev, new() { PublicOrigin = "http://dev.example.test" }, keys), e => e.Contains("https"));
+        Assert.Contains(StartupValidation.ValidateAdmin(HostedDev, new() { PublicOrigin = "https://dev.example.test" }, keys),
+            e => e.Contains("DataProtection:CertificatePath"));
+        Assert.NotEmpty(StartupValidation.ValidateSiteOrigins(HostedDev, []));
+        Assert.NotEmpty(StartupValidation.ValidateSiteOrigins(HostedDev, ["http://dev.example.test"]));
+        Assert.Empty(StartupValidation.ValidateSiteOrigins(HostedDev, ["https://dev.example.test"]));
+        Assert.Contains(StartupValidation.ValidateSiteRefresh(HostedDev, new MopBoss.Server.Content.SiteOptions
+        {
+            RevalidateUrl = "http://127.0.0.1:3100/hooks/revalidate",
+            SharedSecret = "local-development-only-shared-secret-never-use-in-production",
+        }), e => e.Contains("local development value"));
+        Assert.Contains(StartupValidation.ValidateMedia(HostedDev, new MopBoss.Server.Media.MediaOptions(), AppContext.BaseDirectory),
+            e => e.Contains("Media:Root"));
+        Assert.True(StartupValidation.IsHosted(HostedDev));
+        Assert.False(StartupValidation.IsHosted("Development"));
+    }
+
+    [Fact]
+    public void A_settings_file_overrides_appsettings_but_not_environment_variables()
+    {
+        var appsettings = Path.Combine(Path.GetTempPath(), $"mopboss-appsettings-{Guid.NewGuid():N}.json");
+        var file = Path.Combine(Path.GetTempPath(), $"mopboss-settings-{Guid.NewGuid():N}.json");
+        File.WriteAllText(appsettings, """{ "A": "appsettings", "B": "appsettings", "C": "appsettings" }""");
+        File.WriteAllText(file, """{ "A": "file", "B": "file" }""");
+        try
+        {
+            var config = new ConfigurationManager();
+            config.AddJsonFile(appsettings);
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["B"] = "environment" });
+            SettingsFile.Add(config, file);
+            Assert.Equal("file", config["A"]);
+            Assert.Equal("environment", config["B"]);
+            Assert.Equal("appsettings", config["C"]);
+        }
+        finally
+        {
+            File.Delete(appsettings);
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void A_named_settings_file_must_exist_and_be_absolute()
+    {
+        var config = new ConfigurationManager();
+        SettingsFile.Add(config, null); // not set: nothing happens
+        Assert.Throws<InvalidOperationException>(() => SettingsFile.Add(config, "relative.json"));
+        Assert.Throws<InvalidOperationException>(() =>
+            SettingsFile.Add(config, Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.json")));
     }
 
     [Fact]

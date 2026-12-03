@@ -381,6 +381,41 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
     }
 
     [Fact]
+    public async Task The_deployment_schema_check_passes_only_on_an_exact_match_and_changes_nothing()
+    {
+        static async Task<(int Exit, string Output)> Run(string connectionString)
+        {
+            await using var services = new ServiceCollection()
+                .AddDbContext<MopBossDbContext>(o => o.UseSqlServer(connectionString))
+                .BuildServiceProvider();
+            var output = new StringWriter();
+            return (await SchemaCommand.RunAsync(services, output), output.ToString());
+        }
+
+        var current = await sql.NewMigratedDatabaseAsync();
+        var ok = await Run(current);
+        Assert.Equal(0, ok.Exit);
+        Assert.Contains("Schema matches this build.", ok.Output);
+        Assert.DoesNotContain("Password", ok.Output, StringComparison.OrdinalIgnoreCase);
+
+        var behind = sql.NewDatabase();
+        await using (var db = SqlServerFixture.Context(behind))
+            await db.Database.GetService<IMigrator>().MigrateAsync("20261127155840_QuoteLifecycleAndNotificationOutbox");
+        var pending = await Run(behind);
+        Assert.Equal(SchemaCommand.Mismatch, pending.Exit);
+        Assert.Contains("not applied to the database", pending.Output);
+        await using (var db = SqlServerFixture.Context(behind))
+            Assert.NotEmpty(await db.Database.GetPendingMigrationsAsync()); // never migrated by the check
+
+        await using (var db = SqlServerFixture.Context(current))
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ('29991231000000_FromANewerBuild', '10.0.0')");
+        var ahead = await Run(current);
+        Assert.Equal(SchemaCommand.Mismatch, ahead.Exit);
+        Assert.Contains("applied but unknown to this build: 29991231000000_FromANewerBuild", ahead.Output);
+    }
+
+    [Fact]
     public async Task Stores_the_inquiry_and_its_notification_in_one_transaction()
     {
         var cs = await sql.NewMigratedDatabaseAsync();

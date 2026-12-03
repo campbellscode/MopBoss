@@ -39,3 +39,6 @@ TestResults/
 backups/
 exports/
 *.export.csv
+
+# Deployment bundles built by deployment/iis-dev/Publish-MopBossDev.ps1
+/artifacts/

@@ -185,4 +185,13 @@ describe('security headers', () => {
     expect(securityHeaders(production).map((h) => h.key)).toContain('Strict-Transport-Security');
     expect(securityHeaders({}).map((h) => h.key)).not.toContain('Strict-Transport-Security');
   });
+
+  it('tells crawlers not to index anything but production', () => {
+    const robots = (e: Record<string, string>) =>
+      securityHeaders(e).find((h) => h.key === 'X-Robots-Tag')?.value;
+    expect(robots(production)).toBeUndefined();
+    expect(robots({ NEXT_PUBLIC_DEPLOY_ENV: 'development' })).toBe('noindex, nofollow, noarchive');
+    expect(robots({ NEXT_PUBLIC_DEPLOY_ENV: 'preview' })).toContain('noindex');
+    expect(robots({})).toContain('noindex');
+  });
 });
