@@ -286,7 +286,7 @@ export const home = {
 
 export const servicesPage = {
   eyebrow: 'Services',
-  heading: ['Five ways to get ', { accent: 'the Boss Treatment.', block: true }] as Headline,
+  heading: ['Your way to get ', { accent: 'the Boss Treatment.', block: true }] as Headline,
   lead: 'Pick the clean that fits your life. Not sure which one? Get in touch and Linda will point you the right way. Every job is priced in person, after a walkthrough.',
   draftNote: "Draft menu — categories and inclusions pending Linda's approval",
   jumpLabel: 'Jump to a service',

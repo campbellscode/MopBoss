@@ -168,6 +168,7 @@ public class AdminRequestsTests(SqlServerFixture sql)
         Assert.Equal("Cincinnati 45202", d.GetProperty("location").GetString());
         Assert.Equal("Three bedrooms and two cats.", d.GetProperty("message").GetString());
         Assert.Equal(JsonValueKind.Null, d.GetProperty("earlierForm").ValueKind);
+        Assert.Equal(JsonValueKind.Null, d.GetProperty("frequency").ValueKind);
 
         // Linda arranges the walkthrough on the phone: 10:00 in Cincinnati (UTC-5), three days out.
         var walk = new DateTimeOffset(DateTime.SpecifyKind(DateTime.UtcNow.Date.AddDays(3).AddHours(10), DateTimeKind.Unspecified), TimeSpan.FromHours(-5));

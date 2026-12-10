@@ -40,6 +40,9 @@ export const contactCopy = {
     locationHint: 'So Linda knows you are in her area. No street address needed.',
     service: 'What can we help with?',
     servicePlaceholder: 'Choose one',
+    frequency: 'How often?',
+    frequencyPlaceholder: 'Choose one',
+    frequencyHint: 'One-time, or a standing date. You can decide with Linda later.',
     message: 'Your message',
     messageHint: 'A few words about your home and what you have in mind.',
     optional: '(optional)',
@@ -61,6 +64,7 @@ export const contactCopy = {
       invalid: 'Your city or ZIP code can only be on one line.',
     },
     service: { required: 'Choose a service, or Other / Not sure.' },
+    frequency: { invalid: 'Choose how often from the list.' },
     message: {
       required: 'Tell Linda a little about what you need.',
       invalid: 'The message contains characters that cannot be used.',

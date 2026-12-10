@@ -25,7 +25,7 @@ public record EarlierQuoteForm(string? Property, int? Bedrooms, int? Bathrooms, 
 public record RequestDetail(
     string Reference, string Status, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     string Service, string Name, string? Phone, string? Email, string? PreferredContact, string? Location, string? Message,
-    EarlierQuoteForm? EarlierForm,
+    string? Frequency, EarlierQuoteForm? EarlierForm,
     decimal? QuotedPrice, DateTimeOffset? WalkthroughAt, string? PropertyAddress, string? InspectionNotes,
     DateTimeOffset? ScheduledFor, string? AppointmentDetails, DateTimeOffset? FollowUpDueAt, string? CancelReason,
     AlertView Alert, ActivityView[] Activity, string Version);
@@ -403,13 +403,14 @@ public class RequestsController(MopBossDbContext db, TimeProvider clock, AuditLo
             r.Property is null ? "Inquiry received from the website" : "Quote request received through the earlier website form",
             null, "Website", r.CreatedAtUtc));
 
-        var earlier = r.Property is null && r.Frequency is null && r.SquareFeet is null
+        // The contact form asks "How often?" too, so only property or size marks the earlier quote form.
+        var earlier = r.Property is null && r.SquareFeet is null
             ? null
             : new EarlierQuoteForm(r.Property, r.Bedrooms, r.Bathrooms, r.SquareFeet, r.Frequency, r.Zip);
         return new RequestDetail(
             r.Reference, r.Status.ToString(), r.CreatedAtUtc, r.UpdatedAtUtc,
             r.Service, r.Name, r.Phone, r.Email, r.PreferredContact, r.Location ?? r.Zip, r.Notes,
-            earlier,
+            earlier is null ? r.Frequency : null, earlier,
             r.QuotedPrice, r.WalkthroughAtUtc, r.PropertyAddress, r.InspectionNotes,
             r.ScheduledForUtc, r.AppointmentDetails, r.FollowUpDueUtc, r.CancelReason,
             Alert(n), history.OrderByDescending(h => h.At).ToArray(), Convert.ToBase64String(r.RowVersion));

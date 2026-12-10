@@ -150,6 +150,32 @@ describe('ContactForm', () => {
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it('asks how often only for residential cleaning and sends the answer', async () => {
+    const user = userEvent.setup();
+    render(<ContactForm />);
+    await fillValid(user);
+    expect(screen.queryByRole('combobox', { name: /How often/ })).toBeNull();
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'What can we help with?' }),
+      'Residential Cleaning',
+    );
+    await user.selectOptions(screen.getByRole('combobox', { name: /How often/ }), 'Monthly');
+    await user.click(sendButton());
+    await waitFor(() => expect(submitSpy).toHaveBeenCalled());
+    expect(sent()[0]).toMatchObject({
+      serviceKey: 'residential',
+      service: 'Residential Cleaning',
+      frequency: 'Monthly',
+    });
+  });
+
+  it('no longer offers move-in / move-out or a separate recurring service', () => {
+    render(<ContactForm />);
+    const service = screen.getByRole('combobox', { name: 'What can we help with?' });
+    expect(within(service).queryByRole('option', { name: /Move-In/ })).toBeNull();
+    expect(within(service).queryByRole('option', { name: /Recurring/ })).toBeNull();
+  });
+
   it('sends Other / Not sure with its own key', async () => {
     const user = userEvent.setup();
     render(<ContactForm />);

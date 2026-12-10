@@ -59,6 +59,14 @@ describe('toPayload', () => {
     ])
       expect(keys).not.toContain(retired);
   });
+
+  it('sends how often only for residential cleaning, and only when answered', () => {
+    const residential = { ...answers, service: 'residential', frequency: 'Every two weeks' };
+    expect(toPayload(residential).frequency).toBe('Every two weeks');
+    expect(Object.keys(toPayload({ ...residential, frequency: '' }))).not.toContain('frequency');
+    // Switching to another service drops an answer given earlier.
+    expect(Object.keys(toPayload({ ...residential, service: 'deep' }))).not.toContain('frequency');
+  });
 });
 
 describe('httpAdapter', () => {

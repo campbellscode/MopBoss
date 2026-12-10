@@ -104,8 +104,10 @@ public class SmtpQuoteNotifier(IOptions<SmtpOptions> options, IHostEnvironment e
             .AppendLine($"Email:             {r.Email ?? "-"}")
             .AppendLine($"Preferred contact: {PreferredContactLine(r)}")
             .AppendLine($"Location:          {OneLine(r.Location ?? r.Zip ?? "-")}")
-            .AppendLine($"Service:           {OneLine(r.Service)}")
-            .AppendLine()
+            .AppendLine($"Service:           {OneLine(r.Service)}");
+        if (r.Property is null && !string.IsNullOrWhiteSpace(r.Frequency))
+            body.AppendLine($"How often:         {OneLine(r.Frequency)}");
+        body.AppendLine()
             .AppendLine("Message:")
             .AppendLine(string.IsNullOrWhiteSpace(r.Notes) ? "-" : r.Notes);
 

@@ -1,14 +1,8 @@
 {
   "$comment": "DRAFT, awaiting Linda's approval. The built-in services the contact form offers until Linda publishes her own (Command Center > Services); MopBoss.Server embeds this file and rejects any other service key (\"Other / Not sure\" is always allowed). Keys never change, and keys, names and hints must match src/content/services.ts (a test checks).",
   "services": [
-    { "key": "residential", "name": "Residential Cleaning", "hint": "The regular reset" },
+    { "key": "residential", "name": "Residential Cleaning", "hint": "One-time or recurring" },
     { "key": "deep", "name": "Deep Cleaning", "hint": "Top-to-bottom detail" },
-    {
-      "key": "move-in-move-out",
-      "name": "Move-In / Move-Out",
-      "hint": "Keys in, keys out, spotless"
-    },
-    { "key": "recurring", "name": "Recurring Housekeeping", "hint": "A standing clean date" },
     { "key": "specialty", "name": "Specialty Cleaning", "hint": "Something particular" }
   ]
 }

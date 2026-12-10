@@ -186,6 +186,7 @@ public class QuoteSubmissionService(
         Email = Clean(dto.Email),
         PreferredContact = dto.PreferredContact,
         Location = Clean(dto.Location),
+        Frequency = Clean(dto.Frequency),
         Notes = Clean(dto.Message),
     };
 

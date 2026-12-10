@@ -11,6 +11,20 @@ export type ContactMethod = (typeof CONTACT_METHODS)[number];
 export const NOT_SURE_KEY = 'not-sure';
 export const NOT_SURE_NAME = 'Other / Not sure';
 
+/** The service that asks "How often?" (one-time or recurring residential cleaning). */
+export const FREQUENCY_SERVICE_KEY = 'residential';
+/** The answers to "How often?". Same list as the server (InquiryDto.Frequencies). */
+export const FREQUENCIES = [
+  'One-time',
+  'Weekly',
+  'Every two weeks',
+  'Monthly',
+  'Not sure yet',
+] as const;
+
+/** Whether the chosen service asks how often. */
+export const asksFrequency = (service: string) => service === FREQUENCY_SERVICE_KEY;
+
 export type ContactAnswers = {
   name: string;
   email: string;
@@ -19,6 +33,8 @@ export type ContactAnswers = {
   location: string;
   /** A service id, or NOT_SURE_KEY. */
   service: string;
+  /** One of FREQUENCIES, or empty. Optional, and sent only for FREQUENCY_SERVICE_KEY. */
+  frequency: string;
   message: string;
   /** Honeypot. People never see it; bots fill it in. */
   website: string;
@@ -34,6 +50,7 @@ export function emptyAnswers(): ContactAnswers {
     preferredContact: '',
     location: '',
     service: '',
+    frequency: '',
     message: '',
     website: '',
   };
@@ -97,6 +114,12 @@ export function validate(a: ContactAnswers): FieldErrors {
   else if (CONTROL.test(location)) errors.location = 'invalid';
 
   if (!a.service) errors.service = 'required';
+  if (
+    asksFrequency(a.service) &&
+    a.frequency &&
+    !(FREQUENCIES as readonly string[]).includes(a.frequency)
+  )
+    errors.frequency = 'invalid';
 
   if (!a.message.trim()) errors.message = 'required';
   else if (MESSAGE_CONTROL.test(a.message)) errors.message = 'invalid';
@@ -112,6 +135,7 @@ export const FIELD_ORDER: readonly ContactField[] = [
   'email',
   'location',
   'service',
+  'frequency',
   'message',
 ];
 

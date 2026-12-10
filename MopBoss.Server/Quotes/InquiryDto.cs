@@ -33,6 +33,12 @@ public partial class InquiryDto : IValidatableObject
     /// <summary>The service's name as the visitor saw it (the stored name comes from the server).</summary>
     [StringLength(QuoteLimits.Choice)] public string? Service { get; set; }
 
+    /// <summary>How often, for one-time or recurring residential cleaning. Optional; one of <see cref="Frequencies"/>.</summary>
+    [StringLength(QuoteLimits.Choice)] public string? Frequency { get; set; }
+
+    /// <summary>The answers to "How often?". Same list as the client (FREQUENCIES in form.ts).</summary>
+    public static readonly string[] Frequencies = ["One-time", "Weekly", "Every two weeks", "Monthly", "Not sure yet"];
+
     [StringLength(QuoteLimits.Notes)] public string Message { get; set; } = "";
 
     /// <summary>Honeypot. People never see this field; anything in it means a bot.</summary>
@@ -64,6 +70,8 @@ public partial class InquiryDto : IValidatableObject
             yield return new ValidationResult("Add your city or ZIP code.", ["location"]);
         if (string.IsNullOrWhiteSpace(ServiceKey))
             yield return new ValidationResult("Choose a service, or Other / Not sure.", ["serviceKey"]);
+        if (!string.IsNullOrWhiteSpace(Frequency) && !Frequencies.Contains(Frequency.Trim()))
+            yield return new ValidationResult("Choose how often from the list.", ["frequency"]);
         if (string.IsNullOrWhiteSpace(Message))
             yield return new ValidationResult("Tell Linda a little about what you need.", ["message"]);
 
@@ -84,6 +92,9 @@ public partial class InquiryDto : IValidatableObject
         var canonical = string.Join('\u001f',
             "inquiry", "key:" + ServiceKey.Trim(), N(Name), new string((Phone ?? "").Where(char.IsDigit).ToArray()),
             N(Email), N(PreferredContact), N(Location), Message.Trim());
+        // Added only when answered, so inquiries without it hash exactly as before.
+        if (!string.IsNullOrWhiteSpace(Frequency))
+            canonical += "\u001ffrequency:" + N(Frequency);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 

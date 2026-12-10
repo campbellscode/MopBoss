@@ -1,5 +1,5 @@
 import { deployment, type Deployment } from '@/lib/deployment';
-import type { ContactAnswers, SubmitFailure, SubmitResult } from './form';
+import { asksFrequency, type ContactAnswers, type SubmitFailure, type SubmitResult } from './form';
 
 /**
  * The single seam between the contact form and wherever inquiries end up.
@@ -26,6 +26,8 @@ export type InquiryPayload = {
   serviceKey: string;
   /** The service's name as the visitor saw it (the server stores the current name). */
   service: string;
+  /** How often (FREQUENCIES in form.ts), only for the service that asks it. */
+  frequency?: string;
   message: string;
   /** Honeypot value. The API silently drops inquiries where it is non-empty. */
   website: string;
@@ -66,6 +68,8 @@ export function toPayload(
     location: a.location.trim(),
     serviceKey: a.service,
     service: serviceName,
+    // Only residential cleaning asks how often; every other inquiry leaves it out entirely.
+    ...(asksFrequency(a.service) && a.frequency.trim() ? { frequency: a.frequency.trim() } : {}),
     message: a.message.trim(),
     website: a.website,
     submittedAt: now.toISOString(),

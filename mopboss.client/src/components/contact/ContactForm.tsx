@@ -20,7 +20,9 @@ import {
 } from '@/content';
 import {
   CONTACT_METHODS,
+  FREQUENCIES,
   NOT_SURE_NAME,
+  asksFrequency,
   emptyAnswers,
   firstError,
   firstName,
@@ -392,6 +394,36 @@ export function ContactForm({
                     {errorText('service')}
                   </div>
                 </div>
+
+                {asksFrequency(answers.service) ? (
+                  <div className={styles.fields}>
+                    <div className={styles.field}>
+                      <label htmlFor={fieldId('frequency')} className={styles.label}>
+                        {contactCopy.fields.frequency}
+                        <span className={styles.optional}>{contactCopy.fields.optional}</span>
+                      </label>
+                      <select
+                        id={fieldId('frequency')}
+                        name="frequency"
+                        value={answers.frequency}
+                        onChange={(e) => change('frequency', e.target.value)}
+                        aria-invalid={!!errors.frequency}
+                        aria-describedby={describedBy('frequency', `${ids}-frequency-hint`)}
+                      >
+                        <option value="">{contactCopy.fields.frequencyPlaceholder}</option>
+                        {FREQUENCIES.map((f) => (
+                          <option key={f} value={f}>
+                            {f}
+                          </option>
+                        ))}
+                      </select>
+                      <span id={`${ids}-frequency-hint`} className={styles.hint}>
+                        {contactCopy.fields.frequencyHint}
+                      </span>
+                      {errorText('frequency')}
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className={styles.field}>
                   <label htmlFor={fieldId('message')} className={styles.label}>

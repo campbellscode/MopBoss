@@ -122,7 +122,7 @@ public class ServiceCatalogTests : IDisposable
         Assert.Equal("service-unavailable", problem.GetProperty("code").GetString());
         var offered = problem.GetProperty("services").EnumerateArray().Select(s => s.GetProperty("key").GetString()).ToArray();
         Assert.DoesNotContain("deep", offered);
-        Assert.Equal(4, offered.Length);
+        Assert.Equal(QuoteCatalog.Default.DefaultServices.Count - 1, offered.Length);
         Assert.Equal(0, _factory.Query(db => db.QuoteRequests.Count()));
     }
 

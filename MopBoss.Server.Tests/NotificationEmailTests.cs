@@ -42,6 +42,16 @@ public class NotificationEmailTests
     }
 
     [Fact]
+    public void Says_how_often_when_the_customer_answered_it()
+    {
+        var quote = Payloads.Quote();
+        Assert.DoesNotContain("How often:", SmtpQuoteNotifier.BuildMessage(quote, Smtp, isProduction: true, MessageId).TextBody);
+
+        quote.Frequency = "Monthly";
+        Assert.Contains("How often:         Monthly", SmtpQuoteNotifier.BuildMessage(quote, Smtp, isProduction: true, MessageId).TextBody);
+    }
+
+    [Fact]
     public void An_inquiry_from_the_earlier_quote_form_keeps_its_original_details()
     {
         var message = SmtpQuoteNotifier.BuildMessage(Payloads.LegacyQuote(), Smtp, isProduction: true, MessageId);

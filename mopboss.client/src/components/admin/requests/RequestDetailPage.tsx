@@ -42,6 +42,8 @@ type Detail = {
   preferredContact: 'Call' | 'Text' | 'Email' | null;
   location: string | null;
   message: string | null;
+  /** "How often?" from the contact form (residential cleaning only); null if not answered. */
+  frequency: string | null;
   /** Only for inquiries sent through the earlier online quote form. */
   earlierForm: {
     property: string | null;
@@ -386,6 +388,12 @@ function DetailContent() {
                 <dt>Service</dt>
                 <dd>{r.service}</dd>
               </div>
+              {r.frequency ? (
+                <div>
+                  <dt>How often</dt>
+                  <dd>{r.frequency}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt>Prefers</dt>
                 <dd>{r.preferredContact ? PREFERRED[r.preferredContact] : 'Not stated'}</dd>

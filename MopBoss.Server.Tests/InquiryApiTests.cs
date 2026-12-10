@@ -106,6 +106,20 @@ public class InquiryApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Stores_how_often_for_residential_cleaning_and_refuses_answers_not_on_the_list()
+    {
+        var response = await Post(Payloads.Valid(serviceKey: "residential", service: "Residential Cleaning", frequency: "Every two weeks"));
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var stored = _factory.Query(db => db.QuoteRequests.Single());
+        Assert.Equal("residential", stored.ServiceKey);
+        Assert.Equal("Every two weeks", stored.Frequency);
+        Assert.Null(stored.Property); // still a contact-form inquiry, not the earlier quote form
+
+        var refused = await Post(Payloads.Valid(serviceKey: "residential", frequency: "Daily"));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
+    [Fact]
     public async Task Requires_an_idempotency_key()
     {
         var missing = await Post(Payloads.Valid(), withKey: false);

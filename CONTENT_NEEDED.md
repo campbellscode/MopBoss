@@ -6,7 +6,7 @@ The website only shows facts you have confirmed. Everything below is still missi
 so the site leaves it out for now. Tick an item off by sending the answer; once it is
 added to the site it is checked automatically.
 
-**Still needed: 23**
+**Still needed: 21**
 
 Confirmed so far: business name (Mop Boss), owner (Linda Tucker, Expert Housekeeper)
 and phone number ((513) 319-4988).
@@ -42,8 +42,6 @@ A short list of what is included in each service, in your words.
 
 - [ ] What is included in Residential Cleaning? _(Services page)_
 - [ ] What is included in Deep Cleaning? _(Services page)_
-- [ ] What is included in Move-In / Move-Out? _(Services page)_
-- [ ] What is included in Recurring Housekeeping? _(Services page)_
 - [ ] What is included in Specialty Cleaning? _(Services page)_
 
 ## Your story
@@ -68,7 +66,7 @@ Only real ones, each with the client’s permission to publish.
 
 These are on the site as drafts. Tell us what to keep, change or remove.
 
-- [ ] The service list: Residential Cleaning, Deep Cleaning, Move-In / Move-Out, Recurring Housekeeping, Specialty Cleaning _(Homepage, Services page, contact form)_
+- [ ] The service list: Residential Cleaning, Deep Cleaning, Specialty Cleaning _(Homepage, Services page, contact form)_
 - [ ] The contact page wording, including what happens after someone gets in touch _(Contact page)_
 - [ ] Service descriptions and "good for" examples _(Homepage, Services page)_
 - [ ] The four "Why Mop Boss?" promises _(Homepage)_

@@ -53,7 +53,8 @@ public static class Payloads
         string? service = "Deep Cleaning",
         string message = "Three bedrooms and two cats. Mornings work best.",
         string serviceKey = "deep",
-        string preferredContact = "Call") => new
+        string preferredContact = "Call",
+        string? frequency = null) => new
         {
             name,
             email,
@@ -62,6 +63,7 @@ public static class Payloads
             location,
             serviceKey,
             service,
+            frequency,
             message,
             website,
             submittedAt = "2026-11-27T12:00:00.000Z",

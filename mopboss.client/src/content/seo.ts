@@ -25,7 +25,7 @@ export const seo = {
   services: {
     title: 'Services',
     description:
-      'Pick the clean that fits your life: residential, deep, move-in / move-out, recurring and specialty cleaning. Not sure which one? Get in touch and Linda will point you the right way.',
+      'Pick the clean that fits your life: one-time or recurring residential cleaning, deep cleaning and specialty cleaning. Not sure which one? Get in touch and Linda will point you the right way.',
   },
   about: {
     title: 'About Linda',
