@@ -121,6 +121,7 @@ function Set-PoolForCore([string]$Pool, [switch]$X64) {
     $pp = "IIS:\AppPools\$Pool"
     Set-ItemProperty $pp -Name managedRuntimeVersion -Value ''
     Set-ItemProperty $pp -Name startMode -Value 'AlwaysRunning'
+    Set-ItemProperty $pp -Name autoStart -Value $true   # start again after an IIS restart or a reboot
     Set-ItemProperty $pp -Name processModel.loadUserProfile -Value $true
     Set-ItemProperty $pp -Name processModel.idleTimeout -Value ([TimeSpan]::Zero)
     Set-ItemProperty $pp -Name recycling.periodicRestart.time -Value ([TimeSpan]::Zero)
@@ -569,6 +570,8 @@ try {
     foreach ($p in $rootPool, $ApiPool) {
         if ((Get-WebAppPoolState -Name $p).Value -eq 'Started') { Restart-WebAppPool -Name $p } else { Start-WebAppPool -Name $p }
     }
+    # Without serverAutoStart the site stays stopped after an IIS restart or a reboot.
+    Set-ItemProperty "IIS:\Sites\$SiteName" -Name serverAutoStart -Value $true
     if ((Get-WebsiteState -Name $SiteName).Value -ne 'Started') { Start-Website -Name $SiteName }
     if ($cfg.Name -eq 'Dev' -and (Get-ChildItem IIS:\AppPools | Where-Object { $_.name -eq $OldWebPool })) {
         $users = @(Get-ChildItem IIS:\Sites | ForEach-Object { $n = $_.name; if ($_.applicationPool -eq $OldWebPool) { $n }; Get-WebApplication -Site $n | Where-Object { $_.applicationPool -eq $OldWebPool } })
