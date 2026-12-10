@@ -82,7 +82,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - run: dotnet tool install --global dotnet-ef --version 10.0.15
+      - run: dotnet tool install --global dotnet-ef --version 10.0.16
       - run: dotnet format MopBoss.Server/MopBoss.Server.csproj --verify-no-changes
       - run: dotnet format MopBoss.Server.Tests/MopBoss.Server.Tests.csproj --verify-no-changes
       - run: dotnet build MopBoss.Server.Tests --configuration Release
