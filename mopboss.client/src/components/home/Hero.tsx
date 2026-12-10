@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import logo from '@/assets/brand/mopboss-logo.png';
+import logo from '@/assets/brand/mopboss-logo-transparent.webp';
 import {
   ArrowRight,
   BossLink,
@@ -10,9 +10,10 @@ import {
   Sparkle,
 } from '@/components/ui';
 import { SpinRing } from '@/components/ui/SpinRing';
-import { bossTreatment, brand, business, home, nav, ownerLine, telHref } from '@/content';
+import { bossTreatment, brand, nav, ownerLine } from '@/content';
 import { CleanSweep } from './CleanSweep';
 import styles from './Hero.module.css';
+import { site } from '@/content/site';
 
 const SQUIGGLE = 'M4 40c20-40 30 40 50 0s30 40 50 0 30 40 50 0 30 40 50 0 30 40 50 0 30 30 40 0';
 
@@ -158,7 +159,8 @@ function Mop() {
   );
 }
 
-export function Hero() {
+export async function Hero() {
+  const { business, home, telHref } = await site();
   const { hero } = home;
   return (
     <CleanSweep replayLabel={hero.replay}>
@@ -187,12 +189,12 @@ export function Hero() {
             </span>
           </h1>
           <p className={styles.lead}>
-            <span className={styles.desktopOnly}>{hero.lead.desktop}</span>
-            <span className={styles.mobileOnly}>{hero.lead.mobile}</span>
+            <span className={styles.desktopOnly}>{hero.intro.desktop}</span>
+            <span className={styles.mobileOnly}>{hero.intro.mobile}</span>
           </p>
           <div className={styles.ctas}>
             <Magnetic sparkles="hero">
-              <BossLink href={nav.quote.href} className={styles.primaryCta}>
+              <BossLink href={nav.contact.href} className={styles.primaryCta}>
                 {bossTreatment} <ArrowRight />
               </BossLink>
             </Magnetic>

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const ROUTES = ['/', '/services', '/about', '/gallery', '/quote'];
+const ROUTES = ['/', '/services', '/about', '/gallery', '/contact'];
 const WIDTHS = [320, 375, 390, 768, 1024, 1440, 1920];
 
 /** Collects console errors (CSP violations show up here) and uncaught exceptions. */
@@ -59,11 +59,32 @@ test('the phone layout swaps in the thumb bar, which stays at the bottom', async
   await page.mouse.wheel(0, 3000);
   const box = await bar.boundingBox();
   expect(Math.round(box!.y + box!.height)).toBeGreaterThanOrEqual(843);
-  await expect(page.getByRole('link', { name: 'Get a quote' }).last()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Get in Touch' }).last()).toBeVisible();
 
   await page.setViewportSize({ width: 1024, height: 900 });
   await expect(bar).toBeHidden();
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+});
+
+test('old quote links land on the contact page', async ({ page }) => {
+  const response = await page.goto('/quote');
+  expect(page.url()).toMatch(/\/contact$/);
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Let's talk about your home.");
+});
+
+test('every call to action leads to Get in Touch and nothing offers online quotes', async ({
+  page,
+}) => {
+  for (const route of ['/', '/services', '/about', '/gallery']) {
+    await page.goto(route);
+    await expect(page.locator('a[href="/quote"]')).toHaveCount(0);
+    const text = (await page.locator('body').innerText()).toLowerCase();
+    for (const phrase of ['get a quote', 'request a quote', 'six quick taps', 'booked in minutes'])
+      expect(text, `${route} still says "${phrase}"`).not.toContain(phrase);
+  }
+  await page.goto('/');
+  await expect(page.locator('a[href="/contact"]').first()).toBeVisible();
 });
 
 test('keyboard users get a skip link and a visible focus ring', async ({ page, browserName }) => {
@@ -156,7 +177,7 @@ test.describe('reduced motion', () => {
 test.describe('JavaScript disabled', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('pages stay readable and the quote form says it needs JavaScript', async ({ page }) => {
+  test('pages stay readable and the contact form says it needs JavaScript', async ({ page }) => {
     for (const route of ['/', '/services', '/about', '/gallery']) {
       await page.goto(route);
       await expect(page.locator('h1')).toBeVisible();
@@ -167,7 +188,7 @@ test.describe('JavaScript disabled', () => {
       );
       expect(invisible, `${route} hides content without JavaScript`).toBe(0);
     }
-    await page.goto('/quote');
+    await page.goto('/contact');
     // Playwright's text locators skip <noscript>, so check the rendered paragraph directly.
     const note = await page.evaluate(() => {
       const p = document.querySelector('noscript')?.parentElement?.querySelector('p');

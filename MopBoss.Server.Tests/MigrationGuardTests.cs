@@ -37,6 +37,7 @@ public class MigrationGuardTests
     [InlineData("Development", null, Dev)]
     [InlineData("Production", "MB-Prod", Prod)]
     [InlineData("Test", null, "Server=localhost;Database=MopBossTest_abc;Encrypt=False")]
+    [InlineData("Production", "MB-Prod", @"Server=localhost\SQLEXPRESS;Database=MB-Prod;Encrypt=True;TrustServerCertificate=True")]
     public void Accepts_the_named_target(string target, string? auth, string cs) =>
         Assert.Empty(MigrationGuard.Validate(target, auth, cs));
 
@@ -74,6 +75,7 @@ public class MigrationGuardTests
     [InlineData("-Target Test -Server s -Database MB-Dev", 2, "MopBossTest_")]
     [InlineData("-Target Test -Server s -Database MopBossTest_x';DROP", 2, "unexpected characters")]
     [InlineData("-Target Production -Server s -Database MB-Prod -ConfirmProduction MB-Prod", 0, "-b -I -N")]
+    [InlineData(@"-Target Production -Server localhost\SQLEXPRESS -Database MB-Prod -ConfirmProduction MB-Prod -TrustServerCertificate", 0, "-N -l 30")]
     [InlineData("-Target Development -Server s -Database MB-Dev", 0, "ExpectedDatabase=MB-Dev MigrationTarget=Development")]
     public void Runner_checks_target_before_connecting(string args, int exitCode, string expectedOutput)
     {

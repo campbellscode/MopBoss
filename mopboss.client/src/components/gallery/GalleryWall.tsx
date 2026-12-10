@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { useState, type ReactNode } from 'react';
 import { Sparkle } from '@/components/ui';
 import { galleryPage } from '@/content';
+import { loaderFor } from './mediaLoader';
 import type { Tile } from './tiles';
 import styles from './GalleryPage.module.css';
 
@@ -55,6 +56,7 @@ export function GalleryWall({
                   <>
                     <Image
                       src={tile.pair.before.src}
+                      loader={loaderFor(tile.pair.before.src, tile.pair.before.width)}
                       alt={tile.pair.before.alt}
                       fill
                       sizes="(max-width: 767.98px) 100vw, 420px"
@@ -63,6 +65,7 @@ export function GalleryWall({
                     <div className={styles.tileAfter}>
                       <Image
                         src={tile.pair.after.src}
+                        loader={loaderFor(tile.pair.after.src, tile.pair.after.width)}
                         alt={tile.pair.after.alt}
                         fill
                         sizes="(max-width: 767.98px) 100vw, 420px"

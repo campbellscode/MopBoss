@@ -1,4 +1,5 @@
 import type { Headline } from '@/components/ui/Type';
+import editable from './editable.json';
 import { business } from './facts';
 
 /**
@@ -10,6 +11,10 @@ import { business } from './facts';
  *
  * Where the mobile homepage uses shorter copy than desktop, both are kept:
  * `{ desktop, mobile }`.
+ *
+ * Contact-first (NEW COPY, needs Linda's approval): Linda prices every job in person after a
+ * walkthrough, so nothing here offers instant quotes, online prices, guaranteed availability
+ * or confirmed appointments. Every call to action leads to /contact ("Get in Touch").
  */
 
 export type Responsive<T> = { desktop: T; mobile: T };
@@ -25,7 +30,7 @@ export const nav = {
   /** Fourth header link: the homepage links to its own "How it works" section. */
   homeExtra: { href: '/#how', label: 'How it works' },
   homeLink: { href: '/', label: 'Home' },
-  quote: { href: '/quote', label: 'Get a quote' },
+  contact: { href: '/contact', label: 'Get in Touch' },
   homeAriaLabel: 'Mop Boss home',
   skipLink: 'Skip to main content',
 };
@@ -47,14 +52,16 @@ export const footer = {
     { href: '/services', label: 'Services' },
     { href: '/gallery', label: 'Before & After' },
     { href: '/about', label: 'About Linda' },
-    { href: '/quote', label: 'Get a quote' },
+    { href: '/contact', label: 'Get in Touch' },
+    { href: '/careers', label: 'Work with us' },
   ],
   compactLinks: [
     { href: '/', label: 'Home' },
     { href: '/services', label: 'Services' },
     { href: '/gallery', label: 'Before & After' },
     { href: '/about', label: 'About Linda' },
-    { href: '/quote', label: 'Get a quote' },
+    { href: '/contact', label: 'Get in Touch' },
+    { href: '/careers', label: 'Work with us' },
   ],
   copyrightHome: '© 2026 Mop Boss.',
   rightsReserved: 'All rights reserved.',
@@ -67,8 +74,8 @@ export const thumbBar = {
   label: 'Quick navigation',
   home: 'Home',
   services: 'Services',
-  quoteLines: ['GET A', 'QUOTE'],
-  quoteLabel: 'Get a quote',
+  contactLines: ['GET IN', 'TOUCH'],
+  contactLabel: 'Get in Touch',
   reveal: 'Reveal',
   linda: 'Linda',
 };
@@ -90,11 +97,11 @@ export const home = {
     headingLines: ["We don't", 'just clean.'],
     accentLine: { accent: 'We run', rest: ' this' },
     mess: 'mess.',
-    lead: {
+    intro: {
       desktop:
-        'Professional housekeeping with boss-level standards. You book in minutes, we show up ready, and your home gets the kind of clean you can see from the doorway.',
+        'Professional housekeeping with boss-level standards. Reach out, Linda comes to see your home, and you get the kind of clean you can see from the doorway.',
       mobile:
-        'Professional housekeeping with boss-level standards. Book in minutes. Come home to spotless.',
+        'Professional housekeeping with boss-level standards. Reach out and Linda takes it from there.',
     } satisfies Responsive<string>,
     secondaryCta: 'Explore our services',
     callPrompt: 'Prefer to talk? Call Linda at',
@@ -108,11 +115,11 @@ export const home = {
     desktop: [
       'Spotless homes',
       'Boss-level standards',
-      'Booked in minutes',
+      'Personal walkthroughs',
       'We run this mess',
       'Cleaning has never looked this good',
     ],
-    mobile: ['Spotless homes', 'Boss-level standards', 'Booked in minutes'],
+    mobile: ['Spotless homes', 'Boss-level standards', 'Personal walkthroughs'],
   } satisfies Responsive<string[]>,
   value: {
     eyebrow: 'What we do',
@@ -124,12 +131,12 @@ export const home = {
         'Because it is. Mop Boss is Linda Tucker, Expert Housekeeper. One business, one standard.',
     } satisfies Responsive<string>,
     link: { href: '/about', label: 'Meet the boss' },
-    points: [
+    highlights: [
       {
-        title: 'Book fast.',
+        title: 'Reach out.',
         body: {
-          desktop: 'Six quick taps to request a quote. No account, no phone tag.',
-          mobile: 'Six quick taps. No account, no phone tag.',
+          desktop: 'Send a quick note or call. No account, no forms to wrestle with.',
+          mobile: 'A quick note or a call. No account needed.',
         },
       },
       {
@@ -154,10 +161,9 @@ export const home = {
     heading: ['Pick your ', { accent: 'kind' }, ' of clean.'] as Headline,
     swipeHint: 'Swipe to browse',
     railLabel: 'Services, swipe to browse',
-    cardCta: 'Request a quote',
-    footer:
-      'Not sure which one fits? Tell us about your place and Linda will point you the right way.',
-    footerCta: 'Request a quote',
+    cardCta: 'Ask about this',
+    footer: 'Not sure which one fits? Get in touch and Linda will point you the right way.',
+    footerCta: 'Get in Touch',
     draftNote: {
       desktop: "Draft list — service categories pending Linda's approval",
       mobile: "Draft list — pending Linda's approval",
@@ -199,8 +205,8 @@ export const home = {
         title: 'Straight talk.',
         body: {
           desktop:
-            'A clear quote, clear expectations, and a real person on the other end of the phone.',
-          mobile: 'A clear quote and a real person on the phone.',
+            'An honest quote once Linda has seen your home, clear expectations, and a real person on the phone.',
+          mobile: 'An honest quote after a walkthrough, and a real person on the phone.',
         },
       },
       {
@@ -230,31 +236,32 @@ export const home = {
       },
     },
   },
-  how: {
-    eyebrow: 'How booking works',
+  process: {
+    eyebrow: 'How it works',
     heading: ['Three steps. ', { accent: 'Zero' }, ' fuss.'] as Headline,
     steps: [
       {
-        title: 'Tell us about your place',
-        body: {
-          desktop: "Service, property, size, schedule. Six quick taps and you're done.",
-          mobile: 'Service, property, size, schedule. Six quick taps.',
-        },
-      },
-      {
-        title: 'Get your quote',
+        title: 'Reach Out',
         responseTime: true,
         body: {
-          desktop: 'Linda reviews your request and gets back to you with a quote.',
-          mobile: 'Linda reviews your request and gets back to you.',
+          desktop: 'Call, text or send a quick message. Tell Linda a little about your home.',
+          mobile: 'Call, text or send a quick message.',
         },
       },
       {
-        title: 'Get the Boss Treatment',
+        title: 'Arrange a Walkthrough',
+        body: {
+          desktop:
+            'Linda visits, sees your home and gives you a personalized quote. No guesswork, no surprises.',
+          mobile: 'Linda visits and gives you a personalized quote.',
+        },
+      },
+      {
+        title: 'Get Boss Clean',
         highlight: true,
         body: {
-          desktop: 'Pick a day that works. We show up and run the mess.',
-          mobile: 'Pick a day. We show up and run the mess.',
+          desktop: 'Agree a day that works for you both. Mop Boss shows up and runs the mess.',
+          mobile: 'Agree a day. Mop Boss runs the mess.',
         },
       },
     ],
@@ -271,26 +278,27 @@ export const home = {
   },
   cta: {
     heading: ['Ready for the ', { outline: 'Boss Treatment?' }] as Headline,
-    body: {
+    lead: {
       desktop:
-        'Tell us about your place. It takes about two minutes, and the mess stops being your problem.',
-      mobile: 'Two minutes now. A spotless home soon.',
+        'Get in touch and Linda will arrange a walkthrough. Every quote is personal, given once she has seen your home.',
+      mobile: 'Get in touch. Linda will arrange a walkthrough.',
     } satisfies Responsive<string>,
   },
 };
 
 export const servicesPage = {
   eyebrow: 'Services',
-  heading: ['Five ways to get ', { accent: 'the Boss Treatment.', block: true }] as Headline,
-  lead: 'Pick the clean that fits your life. Not sure which one? Start a quote and Linda will point you the right way.',
-  draftNote: "Draft menu — categories, inclusions and pricing pending Linda's approval",
+  heading: ['Your way to get ', { accent: 'the Boss Treatment.', block: true }] as Headline,
+  lead: 'Pick the clean that fits your life. Not sure which one? Get in touch and Linda will point you the right way. Every job is priced in person, after a walkthrough.',
+  draftNote: "Draft menu — categories and inclusions pending Linda's approval",
   jumpLabel: 'Jump to a service',
   serviceEyebrow: (n: string) => `Service ${n}`,
-  quoteCta: 'Quote this service',
-  pricingPlaceholder: '[Pricing — set by Linda]',
+  contactCta: 'Ask about this service',
+  /** Shown instead of prices: Linda quotes each home in person. */
+  pricingNote: 'Priced in person after a free walkthrough',
   cta: {
     heading: ['Found your ', { outline: 'kind of clean?' }] as Headline,
-    body: 'Six quick taps and your request is with Linda.',
+    body: 'Get in touch and Linda will arrange a walkthrough.',
   },
 };
 
@@ -356,7 +364,7 @@ export const aboutPage = {
   },
   cta: {
     heading: ['Let Linda ', { outline: 'run the mess.' }] as Headline,
-    body: 'Tell her about your place. It takes about two minutes.',
+    body: 'Get in touch and she will arrange a walkthrough of your home.',
   },
 };
 
@@ -373,13 +381,14 @@ export const galleryPage = {
     heading: ['Room by ', { accent: 'room.' }] as Headline,
     filterLabel: 'Filter by room',
     all: 'All',
-    categories: ['Kitchens', 'Bathrooms', 'Living spaces', 'Move-outs'],
+    /** Shared with MopBoss.Server, which accepts only these for gallery photos. */
+    categories: editable.galleryCategories,
     tilePlaceholder: (n: string) => `[Real photo pair ${n}]`,
     captionPlaceholder: '[Service · date]',
     auditFootnote: 'Photo placeholders only — no real customer results are shown in this prototype',
   },
   cta: {
     heading: ['Want your own ', { outline: 'before & after?' }] as Headline,
-    body: 'Tell us about your place and we will make it the next transformation.',
+    body: 'Get in touch and your home could be the next transformation.',
   },
 };

@@ -1,10 +1,11 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import { renderServer } from '@/test/server';
 import { describe, expect, it } from 'vitest';
 import { PageShell } from './PageShell';
 
 describe('PageShell', () => {
-  it('provides a skip link, landmarks and the confirmed phone number', () => {
-    render(
+  it('provides a skip link, landmarks and the confirmed phone number', async () => {
+    await renderServer(
       <PageShell page="services">
         <h1>Services</h1>
       </PageShell>,
@@ -27,8 +28,8 @@ describe('PageShell', () => {
     );
   });
 
-  it('shows no placeholder brackets in a production build', () => {
-    const { container } = render(
+  it('shows no placeholder brackets in a production build', async () => {
+    const { container } = await renderServer(
       <PageShell page="home">
         <h1>Home</h1>
       </PageShell>,
@@ -37,15 +38,15 @@ describe('PageShell', () => {
     expect(container.querySelector('[data-placeholder]')).toBeNull();
   });
 
-  it('adds the thumb bar only on the homepage', () => {
-    const { unmount } = render(
+  it('adds the thumb bar only on the homepage', async () => {
+    const { unmount } = await renderServer(
       <PageShell page="home">
         <h1>Home</h1>
       </PageShell>,
     );
     expect(screen.getByRole('navigation', { name: 'Quick navigation' })).toBeInTheDocument();
     unmount();
-    render(
+    await renderServer(
       <PageShell page="about">
         <h1>About</h1>
       </PageShell>,

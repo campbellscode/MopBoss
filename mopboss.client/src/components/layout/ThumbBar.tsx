@@ -15,8 +15,8 @@ export function ThumbBar() {
         <SparkleIcon />
         {thumbBar.services}
       </a>
-      <Link href={nav.quote.href} aria-label={thumbBar.quoteLabel} className={styles.quote}>
-        {thumbBar.quoteLines.map((line) => (
+      <Link href={nav.contact.href} aria-label={thumbBar.contactLabel} className={styles.quote}>
+        {thumbBar.contactLines.map((line) => (
           <span key={line} aria-hidden="true">
             {line}
           </span>

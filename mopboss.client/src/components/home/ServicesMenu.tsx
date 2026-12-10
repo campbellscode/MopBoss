@@ -1,15 +1,17 @@
 import Link from 'next/link';
 import { PlaceholderChip } from '@/components/content/Placeholder';
 import { ArrowRight, Eyebrow, GhostLink, SectionHeading } from '@/components/ui';
-import { home, nav, serviceNumber, services } from '@/content';
+import { nav, serviceNumber } from '@/content';
 import shared from './Home.module.css';
 import styles from './ServicesMenu.module.css';
+import { site } from '@/content/site';
 
 /**
  * "Pick your kind of clean." Desktop: full-width service rows that flood pink on
  * hover. Phone widths: a swipeable rail of cards.
  */
-export function ServicesMenu() {
+export async function ServicesMenu() {
+  const { home, services } = await site();
   const copy = home.services;
   return (
     <section id="services" className={styles.section} aria-labelledby="services-title">
@@ -44,7 +46,7 @@ export function ServicesMenu() {
 
         <div className={`rv ${styles.foot} ${shared.desktopOnly}`}>
           <p>{copy.footer}</p>
-          <GhostLink href={nav.quote.href} size="tall">
+          <GhostLink href={nav.contact.href} size="tall">
             {copy.footerCta}
           </GhostLink>
         </div>
@@ -59,7 +61,7 @@ export function ServicesMenu() {
         {services.map((service, i) => (
           <Link
             key={service.slug}
-            href={nav.quote.href}
+            href={nav.contact.href}
             className={`${styles.card} ${i === 2 ? styles.cardPink : ''}`}
             aria-label={`${service.name}: ${copy.cardCta}`}
           >

@@ -14,15 +14,26 @@ public static class StartupValidation
     public const string ProductionDatabase = "MB-Prod";
     public const string ConnectionStringName = "MopBoss";
 
+    /// <summary>
+    /// The development site hosted on the internet (dev.mopboss513.com). It uses MB-Dev like
+    /// local Development, but gets Production's hardening: no developer pages, https-only
+    /// origins, secure cookies, an encrypted key ring, encrypted database connections,
+    /// persistent photos, and email that can only ever reach a test inbox.
+    /// </summary>
+    public const string HostedDevelopment = "HostedDevelopment";
+
     public record DatabaseTarget(string Environment, string Database);
 
     /// <summary>The only database each environment may use. Other environments may use neither.</summary>
     public static string? ExpectedDatabase(string environment) => environment switch
     {
-        "Development" => DevelopmentDatabase,
+        "Development" or HostedDevelopment => DevelopmentDatabase,
         "Production" => ProductionDatabase,
         _ => null,
     };
+
+    /// <summary>Environments reachable from the internet, which get the deployed-site rules.</summary>
+    public static bool IsHosted(string environment) => environment is "Production" or HostedDevelopment;
 
     /// <param name="otherConnectionNames">
     /// Names (never values) of any other ConnectionStrings entries, used only to point out a
@@ -76,13 +87,14 @@ public static class StartupValidation
                 || string.Equals(database, ProductionDatabase, StringComparison.OrdinalIgnoreCase)))
             errors.Add($"The {environment} environment may not use {DevelopmentDatabase} or {ProductionDatabase}.");
 
-        if (environment == "Production")
-        {
-            if (builder.Encrypt == SqlConnectionEncryptOption.Optional)
-                errors.Add("Production database connections must be encrypted (Encrypt=True or Strict).");
-            if (builder.TrustServerCertificate)
-                errors.Add("Production database connections must validate the server certificate (TrustServerCertificate=False).");
-        }
+        if (IsHosted(environment) && builder.Encrypt == SqlConnectionEncryptOption.Optional)
+            errors.Add($"{environment} database connections must be encrypted (Encrypt=True or Strict).");
+        // The hosted development site may trust the certificate of its SQL Server (often
+        // self-signed). Production must validate it, unless SQL Server is on this same machine:
+        // the connection stays encrypted and never crosses a network (see SqlLocality).
+        if (environment == "Production" && builder.TrustServerCertificate && !SqlLocality.IsSameMachine(builder.DataSource))
+            errors.Add("Production database connections must validate the server certificate (TrustServerCertificate=False) " +
+                       "unless SQL Server is on this same machine.");
 
         return (errors.Count == 0 ? new DatabaseTarget(environment, database) : null, errors);
     }
@@ -118,6 +130,17 @@ public static class StartupValidation
             if (!string.IsNullOrWhiteSpace(smtp.DevelopmentRecipientOverride))
                 errors.Add("Smtp:DevelopmentRecipientOverride must be empty in Production.");
         }
+        else if (environment == HostedDevelopment)
+        {
+            // The hosted development site is public: whatever the relay, every email goes
+            // to the test inbox, so a real customer or Linda can never be emailed from it.
+            if (string.IsNullOrWhiteSpace(smtp.DevelopmentRecipientOverride))
+                errors.Add($"{HostedDevelopment} requires Smtp:DevelopmentRecipientOverride (a test inbox) whenever SMTP is configured.");
+            else if (!TryAddress(smtp.DevelopmentRecipientOverride))
+                errors.Add("Smtp:DevelopmentRecipientOverride must be a valid email address.");
+            if (smtp.Security == SmtpSecurity.None && !IsLoopback(smtp.Host!))
+                errors.Add($"{HostedDevelopment} SMTP must use StartTls or SslOnConnect unless the relay is on this machine.");
+        }
         else if (!IsLoopback(smtp.Host!))
         {
             // A real relay outside Production must never reach Linda or customers.
@@ -152,6 +175,77 @@ public static class StartupValidation
         return errors;
     }
 
+    public static List<string> ValidateAdmin(string environment, MopBoss.Server.Admin.AdminOptions admin,
+        MopBoss.Server.Admin.KeyProtectionOptions keys)
+    {
+        var errors = new List<string>();
+        var hosted = IsHosted(environment);
+        if (string.IsNullOrWhiteSpace(admin.PublicOrigin))
+        {
+            if (hosted) errors.Add($"{environment} requires Admin:PublicOrigin (the https origin where /admin is opened).");
+        }
+        else if (!Uri.TryCreate(admin.PublicOrigin, UriKind.Absolute, out var uri) || uri.AbsolutePath != "/"
+                 || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            errors.Add("Admin:PublicOrigin must be a bare origin such as https://www.example.com.");
+        else if (hosted && uri.Scheme != Uri.UriSchemeHttps)
+            errors.Add($"{environment} Admin:PublicOrigin must use https.");
+
+        if (admin.IdleTimeoutMinutes is < 5 or > 720) errors.Add("Admin:IdleTimeoutMinutes must be between 5 and 720.");
+        if (admin.AbsoluteLifetimeHours is < 1 or > 72) errors.Add("Admin:AbsoluteLifetimeHours must be between 1 and 72.");
+        if (admin.IdleTimeoutMinutes > admin.AbsoluteLifetimeHours * 60)
+            errors.Add("Admin:IdleTimeoutMinutes cannot be longer than Admin:AbsoluteLifetimeHours.");
+        if (admin.LinkLifetimeMinutes is < 5 or > 120) errors.Add("Admin:LinkLifetimeMinutes must be between 5 and 120.");
+
+        // Sign-in cookies and reset links are protected by these keys: they must be encrypted at rest wherever the site is hosted.
+        if (string.IsNullOrWhiteSpace(keys.CertificatePath))
+        {
+            if (hosted)
+                errors.Add($"{environment} requires DataProtection:CertificatePath (a PFX that encrypts the sign-in key ring at rest).");
+        }
+        else if (!File.Exists(keys.CertificatePath))
+            errors.Add("DataProtection:CertificatePath does not point to a file.");
+        return errors;
+    }
+
+    public static List<string> ValidateSiteRefresh(string environment, MopBoss.Server.Content.SiteOptions site)
+    {
+        var errors = new List<string>();
+        var hasUrl = !string.IsNullOrWhiteSpace(site.RevalidateUrl);
+        var hasSecret = !string.IsNullOrWhiteSpace(site.SharedSecret);
+        if (hasUrl && !hasSecret)
+            errors.Add("Site:RevalidateUrl needs Site:SharedSecret (the same value as the website's MOPBOSS_SITE_SECRET).");
+        if (hasUrl && (!Uri.TryCreate(site.RevalidateUrl, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps)))
+            errors.Add("Site:RevalidateUrl must be an absolute http(s) address.");
+        if (hasSecret && site.SharedSecret!.Length < 32)
+            errors.Add("Site:SharedSecret must be at least 32 characters.");
+        if (hasSecret && site.SharedSecret!.StartsWith("local-development-only", StringComparison.Ordinal) && IsHosted(environment))
+            errors.Add($"Site:SharedSecret is the local development value; {environment} needs its own secret.");
+        return errors;
+    }
+
+    /// <summary>Photos must survive redeploys: on hosted sites they live outside the app folder.</summary>
+    public static List<string> ValidateMedia(string environment, MopBoss.Server.Media.MediaOptions media, string contentRoot)
+    {
+        var errors = new List<string>();
+        if (IsHosted(environment) && string.IsNullOrWhiteSpace(media.Root))
+            errors.Add($"Media:Root is required in {environment}: a folder outside the application, included in backups.");
+        if (!string.IsNullOrWhiteSpace(media.Root))
+        {
+            if (!Path.IsPathFullyQualified(media.Root))
+                errors.Add("Media:Root must be an absolute path.");
+            else
+            {
+                var root = Path.GetFullPath(media.Root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                var app = Path.GetFullPath(contentRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (root.StartsWith(app, StringComparison.OrdinalIgnoreCase) || app.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    errors.Add("Media:Root must be outside the application folder, or a redeploy could delete the photos.");
+            }
+        }
+        if (media.MaxUploadBytes is <= 0 or > MopBoss.Server.Media.MediaController.MaxRequestBytes - 1024 * 1024)
+            errors.Add("Media:MaxUploadBytes must be between 1 byte and 25 MB.");
+        return errors;
+    }
+
     public static List<string> ValidateReverseProxy(ReverseProxyOptions proxy)
     {
         var errors = new List<string>();
@@ -167,14 +261,14 @@ public static class StartupValidation
     public static List<string> ValidateSiteOrigins(string environment, string[] origins)
     {
         var errors = new List<string>();
-        if (environment == "Production" && origins.Length == 0)
-            errors.Add("Production requires Site:AllowedOrigins (the website's https origin).");
+        if (IsHosted(environment) && origins.Length == 0)
+            errors.Add($"{environment} requires Site:AllowedOrigins (the website's https origin).");
         foreach (var origin in origins)
         {
             if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.AbsolutePath != "/")
                 errors.Add("Site:AllowedOrigins entries must be bare origins such as https://www.example.com.");
-            else if (environment == "Production" && uri.Scheme != Uri.UriSchemeHttps)
-                errors.Add("Production Site:AllowedOrigins must use https.");
+            else if (IsHosted(environment) && uri.Scheme != Uri.UriSchemeHttps)
+                errors.Add($"{environment} Site:AllowedOrigins must use https.");
         }
         return errors;
     }

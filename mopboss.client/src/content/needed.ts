@@ -78,31 +78,26 @@ export const neededGroups: NeededGroup[] = [
       },
       {
         id: 'quoteResponseTime',
-        ask: 'How quickly do you usually reply to a quote request?',
-        where: 'Homepage "How booking works"',
+        ask: 'How quickly do you usually reply to a new inquiry?',
+        where: 'Homepage "How it works" and the contact page',
         filled: has(business.quoteResponseTime),
       },
       {
         id: 'privacyNote',
-        ask: 'A one-line note on how you use customer contact details (for the quote form).',
-        where: 'Quote form, contact step',
+        ask: 'A one-line note on how you use customer contact details (for the contact form).',
+        where: 'Contact page, under the form',
         filled: has(business.privacyNote),
       },
     ],
   },
   {
-    title: 'Pricing',
-    intro: 'Prices are not shown anywhere until you set them.',
+    title: 'Search results',
+    intro:
+      'Prices are never shown on the site: you quote every home in person after a walkthrough.',
     items: [
-      ...services.map((s) => ({
-        id: `pricing-${s.slug}`,
-        ask: `Pricing for ${s.name} (or say if it is quote-only).`,
-        where: 'Services page',
-        filled: has(s.pricing),
-      })),
       {
         id: 'priceRange',
-        ask: 'A rough price level for search results ("$", "$$" or "$$$"), once prices are set.',
+        ask: 'Optional: a rough price level for search results ("$", "$$" or "$$$").',
         where: 'Search results only',
         filled: has(business.priceRange),
       },
@@ -184,11 +179,11 @@ export const neededGroups: NeededGroup[] = [
 export const toApprove: { what: string; where: string }[] = [
   {
     what: `The service list: ${services.map((s) => s.name).join(', ')}`,
-    where: 'Homepage, Services page, quote form',
+    where: 'Homepage, Services page, contact form',
   },
   {
-    what: 'Quote form choices: property types, size ranges and how-often options',
-    where: 'Quote form',
+    what: 'The contact page wording, including what happens after someone gets in touch',
+    where: 'Contact page',
   },
   {
     what: 'Service descriptions and "good for" examples',

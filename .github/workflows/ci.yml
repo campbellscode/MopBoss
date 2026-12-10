@@ -42,6 +42,7 @@ jobs:
           NEXT_PUBLIC_QUOTE_API_URL: https://api.example.invalid
           NEXT_PUBLIC_SITE_URL: https://www.example.invalid
           NEXT_PUBLIC_CONTENT_AUDIT: '0'
+          MOPBOSS_API_ROUTING: reverse-proxy
       - name: Build guard refuses omitted, invalid and unsafe deployments
         run: npm run check:build-guard
       - name: Vulnerability audit (runtime dependencies)
@@ -81,7 +82,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - run: dotnet tool install --global dotnet-ef --version 10.0.11
+      - run: dotnet tool install --global dotnet-ef --version 10.0.16
       - run: dotnet format MopBoss.Server/MopBoss.Server.csproj --verify-no-changes
       - run: dotnet format MopBoss.Server.Tests/MopBoss.Server.Tests.csproj --verify-no-changes
       - run: dotnet build MopBoss.Server.Tests --configuration Release

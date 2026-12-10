@@ -26,11 +26,40 @@ public class NotificationEmailTests
 
         Assert.Equal("linda@example.test", message.To.Mailboxes.Single().Address);
         Assert.Equal("dana@example.com", message.ReplyTo.Mailboxes.Single().Address);
-        Assert.Equal("New quote request MB-7K3Q9X: Deep Cleaning for Dana Smith", message.Subject);
+        Assert.Equal("New Customer Inquiry MB-7K3Q9X: Deep Cleaning from Dana Smith", message.Subject);
         Assert.Equal("quote-1@notifications.mopboss", message.MessageId);
         Assert.Contains("Reference: MB-7K3Q9X", message.TextBody);
-        Assert.Contains("Size:      2 bed, 1 bath, 1,000 to 2,000", message.TextBody);
+        Assert.Contains("Phone:             (513) 555-0100", message.TextBody);
+        Assert.Contains("Email:             dana@example.com", message.TextBody);
+        Assert.Contains("Preferred contact: Call (513) 555-0100", message.TextBody);
+        Assert.Contains("Location:          Cincinnati 45202", message.TextBody);
+        Assert.Contains("Service:           Deep Cleaning", message.TextBody);
+        Assert.Contains("Three bedrooms and two cats.", message.TextBody);
+        Assert.Contains("No price or appointment has been offered", message.TextBody);
+        Assert.DoesNotContain("quote request", message.TextBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("earlier quote form", message.TextBody);
         Assert.Null(message.HtmlBody); // plain text only: nothing typed can become HTML
+    }
+
+    [Fact]
+    public void Says_how_often_when_the_customer_answered_it()
+    {
+        var quote = Payloads.Quote();
+        Assert.DoesNotContain("How often:", SmtpQuoteNotifier.BuildMessage(quote, Smtp, isProduction: true, MessageId).TextBody);
+
+        quote.Frequency = "Monthly";
+        Assert.Contains("How often:         Monthly", SmtpQuoteNotifier.BuildMessage(quote, Smtp, isProduction: true, MessageId).TextBody);
+    }
+
+    [Fact]
+    public void An_inquiry_from_the_earlier_quote_form_keeps_its_original_details()
+    {
+        var message = SmtpQuoteNotifier.BuildMessage(Payloads.LegacyQuote(), Smtp, isProduction: true, MessageId);
+
+        Assert.Contains("Preferred contact: Not stated", message.TextBody);
+        Assert.Contains("Location:          45202", message.TextBody);
+        Assert.Contains("Sent through the earlier quote form:", message.TextBody);
+        Assert.Contains("Size:      2 bed, 1 bath, 1,000 to 2,000", message.TextBody);
     }
 
     [Fact]
@@ -77,7 +106,7 @@ public class NotificationEmailTests
         await notifier.NotifyAsync(Payloads.Quote("MB-SMTP01"), MessageId, CancellationToken.None);
 
         var received = Assert.Single(server.Messages);
-        Assert.Equal("[TEST] New quote request MB-SMTP01: Deep Cleaning for Dana Smith", received.Subject);
+        Assert.Equal("[TEST] New Customer Inquiry MB-SMTP01: Deep Cleaning from Dana Smith", received.Subject);
         Assert.Contains("Reference: MB-SMTP01", received.TextBody);
     }
 

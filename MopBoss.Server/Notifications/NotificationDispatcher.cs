@@ -99,7 +99,7 @@ public class NotificationDispatcher(
         if (quote is null)
         {
             await FinishAsync(row, NotificationStatus.Failed, "QuoteMissing");
-            logger.LogError("Notification {NotificationId} has no quote request; marked Failed.", row.Id);
+            logger.LogError("Notification {NotificationId} has no inquiry; marked Failed.", row.Id);
             return;
         }
 
@@ -137,7 +137,7 @@ public class NotificationDispatcher(
         }
         row.SentAtUtc = clock.GetUtcNow();
         if (await FinishAsync(row, NotificationStatus.Sent, null))
-            logger.LogInformation("Notification for quote {Reference} sent (attempt {Attempts}).", quote.Reference, row.Attempts);
+            logger.LogInformation("Notification for inquiry {Reference} sent (attempt {Attempts}).", quote.Reference, row.Attempts);
     }
 
     private async Task RecordFailureAsync(
@@ -148,7 +148,7 @@ public class NotificationDispatcher(
         {
             if (await FinishAsync(row, NotificationStatus.Failed, summary))
                 logger.LogError(
-                    "Notification for quote {Reference} FAILED permanently after {Attempts} attempt(s): {Error}. " +
+                    "Notification for inquiry {Reference} FAILED permanently after {Attempts} attempt(s): {Error}. " +
                     "Linda has not been emailed; follow the recovery procedure.",
                     reference, row.Attempts, summary);
             return;
@@ -158,7 +158,7 @@ public class NotificationDispatcher(
         row.NextAttemptAtUtc = clock.GetUtcNow() + delay;
         if (await FinishAsync(row, NotificationStatus.Pending, summary))
             logger.LogWarning(
-                "Notification for quote {Reference} failed (attempt {Attempts} of {Max}): {Error}. Retrying in {Delay}.",
+                "Notification for inquiry {Reference} failed (attempt {Attempts} of {Max}): {Error}. Retrying in {Delay}.",
                 reference, row.Attempts, settings.MaxAttempts, summary, delay);
     }
 
@@ -206,6 +206,7 @@ public class NotificationWorker(
 {
     private const int ReminderListLimit = 20;
     private DateTimeOffset _nextReminder = DateTimeOffset.MinValue;
+    private DateTimeOffset _nextPurge = DateTimeOffset.MinValue;
     private DateTimeOffset _nextSchemaWarning = DateTimeOffset.MinValue;
     private bool _schemaReady;
     private bool _schemaWarned;
@@ -232,6 +233,13 @@ public class NotificationWorker(
                     }
                     attempted = await scope.ServiceProvider.GetRequiredService<NotificationDispatcher>()
                         .DispatchDueAsync(stoppingToken);
+                    var applications = scope.ServiceProvider.GetRequiredService<ApplicationDispatcher>();
+                    attempted += await applications.DispatchDueAsync(stoppingToken);
+                    if (clock.GetUtcNow() >= _nextPurge)
+                    {
+                        _nextPurge = clock.GetUtcNow().AddHours(1);
+                        await applications.PurgeExpiredAsync(stoppingToken);
+                    }
                     await RemindAboutFailuresAsync(scope.ServiceProvider.GetRequiredService<MopBossDbContext>(),
                         settings, stoppingToken);
                 }
@@ -275,8 +283,8 @@ public class NotificationWorker(
         if (now >= _nextSchemaWarning)
         {
             logger.LogWarning(
-                "Notification processing is waiting: the database has {Pending} pending migration(s), so quote " +
-                "requests cannot be stored or emailed yet. Apply the reviewed migrations " +
+                "Notification processing is waiting: the database has {Pending} pending migration(s), so customer " +
+                "inquiries cannot be stored or emailed yet. Apply the reviewed migrations " +
                 "(PRODUCTION_READINESS.md, section 6); they are never applied automatically.", pending);
             _nextSchemaWarning = now.AddMinutes(settings.FailureReminderMinutes);
             _schemaWarned = true;
@@ -300,7 +308,7 @@ public class NotificationWorker(
         if (failed.Count == 0) return false;
 
         logger.LogError(
-            "ACTION NEEDED: {Count} quote request(s) were never emailed to Linda: {References}. " +
+            "ACTION NEEDED: {Count} customer inquiry(ies) were never emailed to Linda: {References}. " +
             "Follow PRODUCTION_READINESS.md, Operational recovery (database/operations-recovery.sql).",
             failed.Count > ReminderListLimit ? $"{ReminderListLimit}+" : failed.Count.ToString(),
             string.Join(", ", failed.Take(ReminderListLimit)));

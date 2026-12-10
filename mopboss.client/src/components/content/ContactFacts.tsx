@@ -1,5 +1,6 @@
-import { business, contentAudit } from '@/content';
+import { contentAudit } from '@/content';
 import { PlaceholderChip } from './Placeholder';
+import { site } from '@/content/site';
 
 type Props = {
   /** Wraps the confirmed facts and placeholder chips. Omitted when nothing is left to show. */
@@ -16,12 +17,13 @@ const defaultLabels = { email: '[Email]', hours: '[Hours]', serviceArea: '[Servi
  * Email, hours and service area: the confirmed ones as text, the rest as audit chips.
  * In production, with none confirmed, it renders nothing at all.
  */
-export function ContactFacts({
+export async function ContactFacts({
   className,
   lineClassName,
   labels = defaultLabels,
   order = ['email', 'hours', 'serviceArea'],
 }: Props) {
+  const { business } = await site();
   const confirmed = order.filter((key) => business[key] !== null);
   const missing = order.filter((key) => business[key] === null);
 
@@ -33,7 +35,7 @@ export function ContactFacts({
             <a href={`mailto:${business.email}`}>{business.email}</a>
           </div>
         ) : (
-          <div key={key} className={lineClassName}>
+          <div key={key} className={lineClassName} style={{ whiteSpace: 'pre-line' }}>
             {business[key]}
           </div>
         ),

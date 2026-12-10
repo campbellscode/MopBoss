@@ -1,12 +1,14 @@
 import { PlaceholderChip } from '@/components/content/Placeholder';
 import { Eyebrow, SectionHeading } from '@/components/ui';
-import { business, home, serviceNumber } from '@/content';
+import { serviceNumber } from '@/content';
 import shared from './Home.module.css';
 import styles from './HowItWorks.module.css';
+import { site } from '@/content/site';
 
 /** "Three steps. Zero fuss." Staggered sticker cards, or a timeline at phone widths. */
-export function HowItWorks() {
-  const { how } = home;
+export async function HowItWorks() {
+  const { business, home } = await site();
+  const how = home.process;
   return (
     <section id="how" className={styles.section} aria-labelledby="how-title">
       <div className={`container ${styles.stack}`}>

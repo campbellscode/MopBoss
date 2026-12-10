@@ -7,6 +7,7 @@ const prodOk = {
   NEXT_PUBLIC_DEPLOY_ENV: 'production',
   NEXT_PUBLIC_QUOTE_API_URL: 'https://api.example.invalid',
   NEXT_PUBLIC_SITE_URL: 'https://www.example.invalid',
+  MOPBOSS_API_ROUTING: 'reverse-proxy',
 };
 
 const cases = {
@@ -29,6 +30,13 @@ const cases = {
     NEXT_PUBLIC_QUOTE_API_URL: 'http://api.example.invalid',
   },
   'development without API or demo': { NEXT_PUBLIC_DEPLOY_ENV: 'development' },
+  'production without /api routing': { ...prodOk, MOPBOSS_API_ROUTING: undefined },
+  'production next-proxy without target': { ...prodOk, MOPBOSS_API_ROUTING: 'next-proxy' },
+  'production proxy target with a path': {
+    ...prodOk,
+    MOPBOSS_API_ROUTING: 'next-proxy',
+    MOPBOSS_API_PROXY_TARGET: 'http://api.internal:8080/api',
+  },
 };
 
 const managed = [
@@ -37,6 +45,8 @@ const managed = [
   'NEXT_PUBLIC_QUOTE_API_URL',
   'NEXT_PUBLIC_SITE_URL',
   'NEXT_PUBLIC_CONTENT_AUDIT',
+  'MOPBOSS_API_ROUTING',
+  'MOPBOSS_API_PROXY_TARGET',
 ];
 
 let failed = false;

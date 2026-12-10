@@ -50,7 +50,7 @@ function urlProblem(value: string | undefined, env: DeployEnv | null): string | 
 const parseEnv = (value: string | undefined): DeployEnv | null =>
   (DEPLOY_ENVS as readonly string[]).includes(value ?? '') ? (value as DeployEnv) : null;
 
-/** What the quote form does with these settings. Missing or unsafe settings fail closed. */
+/** What the contact form does with these settings. Missing or unsafe settings fail closed. */
 export function resolveDeployment(e: Env): Deployment {
   const env = parseEnv(e.NEXT_PUBLIC_DEPLOY_ENV);
   const quoteMode = e.NEXT_PUBLIC_QUOTE_MODE?.trim() || 'live';
@@ -107,6 +107,7 @@ export function deployProblems(e: Env): string[] {
     problems.push(
       'NEXT_PUBLIC_CONTENT_AUDIT must be off in production (it shows placeholder chips).',
     );
+  problems.push(...apiRoutingProblems(e, env));
   return problems;
 }
 
@@ -144,10 +145,73 @@ export function securityHeaders(env: Env): Array<{ key: string; value: string }>
       value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     },
   ];
+  // No includeSubDomains for now: it would bind every subdomain of the site's domain to HTTPS.
   if (env.NEXT_PUBLIC_DEPLOY_ENV === 'production')
-    headers.push({
-      key: 'Strict-Transport-Security',
-      value: 'max-age=31536000; includeSubDomains',
-    });
+    headers.push({ key: 'Strict-Transport-Security', value: 'max-age=31536000' });
+  // Development and preview sites (e.g. dev.mopboss513.com) must never be indexed, whatever
+  // the proxy in front of them does.
+  else headers.push({ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' });
   return headers;
 }
+
+/**
+ * Same-origin /api for the Command Center: either this Next.js server forwards /api/* to
+ * MopBoss.Server ("next-proxy", target fixed at build time), or the host's reverse proxy
+ * routes /api/* to the API before requests reach Next.js ("reverse-proxy"). Production must
+ * say which. Admin sign-in cookies only work on the site's own origin.
+ */
+export function apiRoutingProblems(e: Env, env: DeployEnv): string[] {
+  const routing = e.MOPBOSS_API_ROUTING?.trim();
+  const target = e.MOPBOSS_API_PROXY_TARGET?.trim();
+  if (!routing)
+    return env === 'production'
+      ? [
+          'MOPBOSS_API_ROUTING must be next-proxy or reverse-proxy in production (how /api reaches MopBoss.Server).',
+        ]
+      : target
+        ? [
+            'MOPBOSS_API_PROXY_TARGET is set but MOPBOSS_API_ROUTING is not; set MOPBOSS_API_ROUTING=next-proxy.',
+          ]
+        : [];
+  if (routing === 'reverse-proxy')
+    return target
+      ? ['MOPBOSS_API_PROXY_TARGET must be empty when the host reverse proxy routes /api.']
+      : [];
+  if (routing !== 'next-proxy')
+    return [`MOPBOSS_API_ROUTING must be next-proxy or reverse-proxy (got "${routing}").`];
+  if (!target)
+    return [
+      'MOPBOSS_API_ROUTING=next-proxy needs MOPBOSS_API_PROXY_TARGET (e.g. http://127.0.0.1:5096).',
+    ];
+  try {
+    const url = new URL(target);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:')
+      return ['MOPBOSS_API_PROXY_TARGET must be http(s).'];
+    if (url.username || url.password)
+      return ['MOPBOSS_API_PROXY_TARGET must not contain credentials.'];
+    if (url.pathname !== '/' || url.search || url.hash)
+      return ['MOPBOSS_API_PROXY_TARGET must be a bare origin such as http://127.0.0.1:5096.'];
+  } catch {
+    return ['MOPBOSS_API_PROXY_TARGET is not a valid URL.'];
+  }
+  return [];
+}
+
+/** The /api forwarding rule for next.config.ts, or none when the host routes /api itself. */
+export function apiRewrites(e: Env): Array<{ source: string; destination: string }> {
+  const target = e.MOPBOSS_API_PROXY_TARGET?.trim();
+  if (e.MOPBOSS_API_ROUTING?.trim() !== 'next-proxy' || !target) return [];
+  const origin = new URL(target).origin;
+  return [
+    { source: '/api/:path*', destination: `${origin}/api/:path*` },
+    // Gallery photos are served by the API (only once published).
+    { source: '/media/:path*', destination: `${origin}/media/:path*` },
+  ];
+}
+
+/** Command Center pages are private: never cached by shared caches, never indexed. */
+export const adminHeaders: Array<{ key: string; value: string }> = [
+  { key: 'Cache-Control', value: 'no-store, private' },
+  { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+  { key: 'Referrer-Policy', value: 'no-referrer' },
+];

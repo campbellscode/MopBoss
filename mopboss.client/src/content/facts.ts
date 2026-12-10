@@ -62,11 +62,11 @@ export const business = {
   yearsInBusiness: null as Unconfirmed<number>,
   /** NEEDED: satisfaction policy wording, if Linda offers one. */
   satisfactionPolicy: null as Unconfirmed<string>,
-  /** NEEDED: how quickly Linda replies to quote requests, e.g. "within one business day". */
+  /** NEEDED: how quickly Linda replies to new inquiries, e.g. "within 1 business day". */
   quoteResponseTime: null as Unconfirmed<string>,
-  /** NEEDED: one-line privacy note shown under the quote form's contact fields. */
+  /** NEEDED: one-line privacy note shown under the contact form. */
   privacyNote: null as Unconfirmed<string>,
-  /** NEEDED: price range for search data, e.g. "$$", only once Linda sets pricing. */
+  /** Optional: price range for search data only, e.g. "$$". Never shown on the site. */
   priceRange: null as Unconfirmed<string>,
 };
 

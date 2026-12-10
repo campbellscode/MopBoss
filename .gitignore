@@ -39,3 +39,6 @@ TestResults/
 backups/
 exports/
 *.export.csv
+
+# Website build output of the MopBoss-Dev publish profile (deployment/iis-dev/Build-MopBossDevWeb.ps1)
+/artifacts/

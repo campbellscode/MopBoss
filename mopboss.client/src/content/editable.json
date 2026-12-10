@@ -1,0 +1,688 @@
+{
+  "$comment": "What Linda can edit in the Command Center. Shared by the editor, the API's validator (embedded at build) and the site's merge. Each path points into the typed content (src/content). Only words are editable; layout, styling and the number of items stay in code. Types: text (one line), multiline, heading (*accent* marks the pink words), rich (paragraphs; **bold**, *italic*, [link](/page | tel: | mailto:)), email, phone, url (https only), select.",
+  "galleryCategories": ["Kitchens", "Bathrooms", "Living spaces", "Move-outs"],
+  "documents": {
+    "home": {
+      "label": "Homepage",
+      "page": "/",
+      "sections": [
+        {
+          "id": "hero",
+          "label": "Top of page",
+          "fields": [
+            {
+              "path": "home.hero.headingLines.0",
+              "label": "Headline, first line",
+              "type": "text",
+              "max": 20,
+              "hint": "Big black letters. Keep it short so it fits on phones."
+            },
+            {
+              "path": "home.hero.headingLines.1",
+              "label": "Headline, second line",
+              "type": "text",
+              "max": 20
+            },
+            {
+              "path": "home.hero.accentLine.accent",
+              "label": "Pink words",
+              "type": "text",
+              "max": 16,
+              "hint": "Shown in pink italic before the last words."
+            },
+            {
+              "path": "home.hero.accentLine.rest",
+              "label": "Words after the pink words",
+              "type": "text",
+              "max": 16
+            },
+            {
+              "path": "home.hero.mess",
+              "label": "Last word (the one that gets swept)",
+              "type": "text",
+              "max": 10
+            },
+            {
+              "path": "home.hero.intro.desktop",
+              "label": "Description",
+              "type": "multiline",
+              "max": 220
+            },
+            {
+              "path": "home.hero.intro.mobile",
+              "label": "Shorter description for phones",
+              "type": "multiline",
+              "max": 110,
+              "hint": "Phones show this instead, so it fits above the button."
+            },
+            {
+              "path": "home.hero.secondaryCta",
+              "label": "Second button",
+              "type": "text",
+              "max": 26
+            },
+            {
+              "path": "home.hero.callPrompt",
+              "label": "Words before your phone number",
+              "type": "text",
+              "max": 40
+            }
+          ]
+        },
+        {
+          "id": "value",
+          "label": "Introduction",
+          "fields": [
+            { "path": "home.value.eyebrow", "label": "Small heading", "type": "text", "max": 30 },
+            { "path": "home.value.heading", "label": "Heading", "type": "heading", "max": 80 },
+            { "path": "home.value.body.desktop", "label": "Text", "type": "multiline", "max": 260 },
+            {
+              "path": "home.value.body.mobile",
+              "label": "Shorter text for phones",
+              "type": "multiline",
+              "max": 140
+            },
+            {
+              "path": "home.value.highlights.0.title",
+              "label": "Highlight 1 title",
+              "type": "text",
+              "max": 30
+            },
+            {
+              "path": "home.value.highlights.0.body.desktop",
+              "label": "Highlight 1 text",
+              "type": "multiline",
+              "max": 140
+            },
+            {
+              "path": "home.value.highlights.0.body.mobile",
+              "label": "Highlight 1 text for phones",
+              "type": "multiline",
+              "max": 80
+            },
+            {
+              "path": "home.value.highlights.1.title",
+              "label": "Highlight 2 title",
+              "type": "text",
+              "max": 30
+            },
+            {
+              "path": "home.value.highlights.1.body.desktop",
+              "label": "Highlight 2 text",
+              "type": "multiline",
+              "max": 140
+            },
+            {
+              "path": "home.value.highlights.1.body.mobile",
+              "label": "Highlight 2 text for phones",
+              "type": "multiline",
+              "max": 80
+            },
+            {
+              "path": "home.value.highlights.2.title",
+              "label": "Highlight 3 title",
+              "type": "text",
+              "max": 30
+            },
+            {
+              "path": "home.value.highlights.2.body.desktop",
+              "label": "Highlight 3 text",
+              "type": "multiline",
+              "max": 140
+            },
+            {
+              "path": "home.value.highlights.2.body.mobile",
+              "label": "Highlight 3 text for phones",
+              "type": "multiline",
+              "max": 80
+            }
+          ]
+        },
+        {
+          "id": "services",
+          "label": "Service menu",
+          "fields": [
+            {
+              "path": "home.services.eyebrow",
+              "label": "Small heading",
+              "type": "text",
+              "max": 30
+            },
+            { "path": "home.services.heading", "label": "Heading", "type": "heading", "max": 60 },
+            {
+              "path": "home.services.footer",
+              "label": "Text under the services",
+              "type": "multiline",
+              "max": 160
+            }
+          ]
+        },
+        {
+          "id": "reveal",
+          "label": "Before & after slider",
+          "fields": [
+            { "path": "home.reveal.eyebrow", "label": "Small heading", "type": "text", "max": 30 },
+            { "path": "home.reveal.heading", "label": "Heading", "type": "heading", "max": 60 },
+            { "path": "home.reveal.body", "label": "Text", "type": "multiline", "max": 200 }
+          ]
+        },
+        {
+          "id": "why",
+          "label": "Why Mop Boss",
+          "fields": [
+            { "path": "home.why.eyebrow", "label": "Small heading", "type": "text", "max": 30 },
+            { "path": "home.why.heading", "label": "Heading", "type": "heading", "max": 60 },
+            { "path": "home.why.body", "label": "Introduction", "type": "multiline", "max": 200 },
+            {
+              "path": "home.why.promises.0.title",
+              "label": "Promise 1 title",
+              "type": "text",
+              "max": 40
+            },
+            {
+              "path": "home.why.promises.0.body.desktop",
+              "label": "Promise 1 text",
+              "type": "multiline",
+              "max": 160
+            },
+            {
+              "path": "home.why.promises.0.body.mobile",
+              "label": "Promise 1 text for phones",
+              "type": "multiline",
+              "max": 80
+            },
+            {
+              "path": "home.why.promises.1.title",
+              "label": "Promise 2 title",
+              "type": "text",
+              "max": 40
+            },
+            {
+              "path": "home.why.promises.1.body.desktop",
+              "label": "Promise 2 text",
+              "type": "multiline",
+              "max": 160
+            },
+            {
+              "path": "home.why.promises.1.body.mobile",
+              "label": "Promise 2 text for phones",
+              "type": "multiline",
+              "max": 80
+            },
+            {
+              "path": "home.why.promises.2.title",
+              "label": "Promise 3 title",
+              "type": "text",
+              "max": 40
+            },
+            {
+              "path": "home.why.promises.2.body.desktop",
+              "label": "Promise 3 text",
+              "type": "multiline",
+              "max": 160
+            },
+            {
+              "path": "home.why.promises.2.body.mobile",
+              "label": "Promise 3 text for phones",
+              "type": "multiline",
+              "max": 80
+            },
+            {
+              "path": "home.why.promises.3.title",
+              "label": "Promise 4 title",
+              "type": "text",
+              "max": 40
+            },
+            {
+              "path": "home.why.promises.3.body.desktop",
+              "label": "Promise 4 text",
+              "type": "multiline",
+              "max": 160
+            },
+            {
+              "path": "home.why.promises.3.body.mobile",
+              "label": "Promise 4 text for phones",
+              "type": "multiline",
+              "max": 80
+            }
+          ]
+        },
+        {
+          "id": "founder",
+          "label": "Founder spotlight",
+          "fields": [
+            { "path": "home.founder.eyebrow", "label": "Small heading", "type": "text", "max": 30 },
+            { "path": "home.founder.heading", "label": "Heading", "type": "heading", "max": 60 },
+            {
+              "path": "home.founder.body",
+              "label": "About Linda (short)",
+              "type": "multiline",
+              "max": 200
+            },
+            {
+              "path": "linda.note",
+              "label": "Linda's note",
+              "type": "rich",
+              "max": 600,
+              "hint": "A few sentences in your own words. Shown in the founder spotlight once you publish it."
+            }
+          ]
+        },
+        {
+          "id": "process",
+          "label": "How it works",
+          "fields": [
+            { "path": "home.process.eyebrow", "label": "Small heading", "type": "text", "max": 30 },
+            { "path": "home.process.heading", "label": "Heading", "type": "heading", "max": 60 },
+            {
+              "path": "home.process.steps.0.title",
+              "label": "Step 1 title",
+              "type": "text",
+              "max": 40
+            },
+            {
+              "path": "home.process.steps.0.body.desktop",
+              "label": "Step 1 text",
+              "type": "multiline",
+              "max": 140
+            },
+            {
+              "path": "home.process.steps.0.body.mobile",
+              "label": "Step 1 text for phones",
+              "type": "multiline",
+              "max": 80
+            },
+            {
+              "path": "home.process.steps.1.title",
+              "label": "Step 2 title",
+              "type": "text",
+              "max": 40
+            },
+            {
+              "path": "home.process.steps.1.body.desktop",
+              "label": "Step 2 text",
+              "type": "multiline",
+              "max": 140
+            },
+            {
+              "path": "home.process.steps.1.body.mobile",
+              "label": "Step 2 text for phones",
+              "type": "multiline",
+              "max": 80
+            },
+            {
+              "path": "home.process.steps.2.title",
+              "label": "Step 3 title",
+              "type": "text",
+              "max": 40
+            },
+            {
+              "path": "home.process.steps.2.body.desktop",
+              "label": "Step 3 text",
+              "type": "multiline",
+              "max": 140
+            },
+            {
+              "path": "home.process.steps.2.body.mobile",
+              "label": "Step 3 text for phones",
+              "type": "multiline",
+              "max": 80
+            }
+          ]
+        },
+        {
+          "id": "trust",
+          "label": "Trust section",
+          "fields": [
+            { "path": "home.trust.eyebrow", "label": "Small heading", "type": "text", "max": 30 },
+            { "path": "home.trust.heading", "label": "Heading", "type": "heading", "max": 60 }
+          ]
+        },
+        {
+          "id": "cta",
+          "label": "Final call to action",
+          "fields": [
+            { "path": "home.cta.lead.desktop", "label": "Text", "type": "multiline", "max": 160 },
+            {
+              "path": "home.cta.lead.mobile",
+              "label": "Shorter text for phones",
+              "type": "multiline",
+              "max": 80
+            }
+          ]
+        }
+      ]
+    },
+    "about": {
+      "label": "About page",
+      "page": "/about",
+      "sections": [
+        {
+          "id": "intro",
+          "label": "Top of page",
+          "fields": [
+            { "path": "aboutPage.eyebrow", "label": "Small heading", "type": "text", "max": 30 },
+            { "path": "aboutPage.heading", "label": "Heading", "type": "heading", "max": 60 },
+            { "path": "aboutPage.lead", "label": "Introduction", "type": "multiline", "max": 260 }
+          ]
+        },
+        {
+          "id": "story",
+          "label": "Your story",
+          "fields": [
+            {
+              "path": "linda.pullQuote",
+              "label": "Pull quote",
+              "type": "text",
+              "max": 120,
+              "hint": "One line you actually say about what a clean home means to you."
+            },
+            {
+              "path": "linda.howStarted",
+              "label": "How Mop Boss started",
+              "type": "rich",
+              "max": 900,
+              "hint": "In your own words. Only what is true."
+            },
+            {
+              "path": "linda.experience",
+              "label": "Experience",
+              "type": "rich",
+              "max": 600,
+              "hint": "Years and background. No numbers you can't stand behind."
+            },
+            {
+              "path": "linda.whatSheLoves",
+              "label": "What you love about it",
+              "type": "rich",
+              "max": 600
+            }
+          ]
+        },
+        {
+          "id": "standard",
+          "label": "Business values",
+          "fields": [
+            {
+              "path": "aboutPage.standard.eyebrow",
+              "label": "Small heading",
+              "type": "text",
+              "max": 30
+            },
+            {
+              "path": "aboutPage.standard.heading",
+              "label": "Heading",
+              "type": "heading",
+              "max": 60
+            },
+            {
+              "path": "aboutPage.standard.values.0.title",
+              "label": "Value 1",
+              "type": "text",
+              "max": 30
+            },
+            {
+              "path": "aboutPage.standard.values.0.body",
+              "label": "Value 1 text",
+              "type": "multiline",
+              "max": 140
+            },
+            {
+              "path": "aboutPage.standard.values.1.title",
+              "label": "Value 2",
+              "type": "text",
+              "max": 30
+            },
+            {
+              "path": "aboutPage.standard.values.1.body",
+              "label": "Value 2 text",
+              "type": "multiline",
+              "max": 140
+            },
+            {
+              "path": "aboutPage.standard.values.2.title",
+              "label": "Value 3",
+              "type": "text",
+              "max": 30
+            },
+            {
+              "path": "aboutPage.standard.values.2.body",
+              "label": "Value 3 text",
+              "type": "multiline",
+              "max": 140
+            },
+            {
+              "path": "aboutPage.standard.values.3.title",
+              "label": "Value 4",
+              "type": "text",
+              "max": 30
+            },
+            {
+              "path": "aboutPage.standard.values.3.body",
+              "label": "Value 4 text",
+              "type": "multiline",
+              "max": 140
+            }
+          ]
+        },
+        {
+          "id": "contact",
+          "label": "Contact section",
+          "fields": [
+            {
+              "path": "aboutPage.contact.eyebrow",
+              "label": "Small heading",
+              "type": "text",
+              "max": 30
+            },
+            {
+              "path": "aboutPage.contact.heading",
+              "label": "Heading",
+              "type": "heading",
+              "max": 80
+            },
+            { "path": "aboutPage.contact.body", "label": "Text", "type": "multiline", "max": 200 }
+          ]
+        }
+      ]
+    },
+    "business": {
+      "label": "Business info",
+      "page": "/",
+      "sections": [
+        {
+          "id": "contact",
+          "label": "Contact",
+          "fields": [
+            {
+              "path": "business.phone.display",
+              "label": "Business phone",
+              "type": "phone",
+              "max": 20,
+              "hint": "Used for every Call button on the website."
+            },
+            {
+              "path": "business.email",
+              "label": "Public email",
+              "type": "email",
+              "max": 254,
+              "hint": "Leave empty to hide email links."
+            },
+            {
+              "path": "business.quoteResponseTime",
+              "label": "How quickly you reply to new inquiries",
+              "type": "select",
+              "options": ["", "the same day", "within 1 business day", "within 2 business days"],
+              "hint": "Shown in How it works and on the contact page. Only promise what you can keep."
+            }
+          ]
+        },
+        {
+          "id": "where",
+          "label": "Hours and area",
+          "fields": [
+            {
+              "path": "business.hours",
+              "label": "Business hours",
+              "type": "multiline",
+              "max": 160,
+              "hint": "For example: Monday to Friday, 8 am to 5 pm. Leave empty to hide."
+            },
+            {
+              "path": "business.serviceArea",
+              "label": "Areas you serve",
+              "type": "multiline",
+              "max": 200,
+              "hint": "Towns or ZIP codes, separated by commas. Leave empty to hide."
+            },
+            {
+              "path": "business.addressVisibility",
+              "label": "Business address on the website",
+              "type": "select",
+              "options": ["none", "city", "full"],
+              "optionLabels": [
+                "Don't show an address",
+                "City and state only",
+                "Full street address"
+              ]
+            },
+            {
+              "path": "business.address.streetAddress",
+              "label": "Street address",
+              "type": "text",
+              "max": 120
+            },
+            {
+              "path": "business.address.addressLocality",
+              "label": "City",
+              "type": "text",
+              "max": 60
+            },
+            {
+              "path": "business.address.addressRegion",
+              "label": "State",
+              "type": "text",
+              "max": 30
+            },
+            {
+              "path": "business.address.postalCode",
+              "label": "ZIP code",
+              "type": "text",
+              "max": 10
+            }
+          ]
+        },
+        {
+          "id": "trust",
+          "label": "Trust & policies",
+          "fields": [
+            {
+              "path": "business.insuredStatus",
+              "label": "Insurance",
+              "type": "text",
+              "max": 80,
+              "hint": "Only if true, for example: Fully insured. Leave empty to hide."
+            },
+            {
+              "path": "business.satisfactionPolicy",
+              "label": "Satisfaction policy",
+              "type": "multiline",
+              "max": 300,
+              "hint": "What you do if a customer isn't happy. Leave empty to hide."
+            },
+            {
+              "path": "business.priceRange",
+              "label": "Price range",
+              "type": "select",
+              "options": ["", "$", "$$", "$$$"],
+              "hint": "Used by search engines only."
+            }
+          ]
+        },
+        {
+          "id": "social",
+          "label": "Social links",
+          "fields": [
+            { "path": "social.facebook", "label": "Facebook", "type": "url", "max": 200 },
+            { "path": "social.instagram", "label": "Instagram", "type": "url", "max": 200 },
+            {
+              "path": "social.google",
+              "label": "Google Business Profile",
+              "type": "url",
+              "max": 200
+            },
+            { "path": "social.nextdoor", "label": "Nextdoor", "type": "url", "max": 200 }
+          ]
+        }
+      ]
+    },
+    "seo": {
+      "label": "Search & sharing",
+      "page": "/",
+      "sections": [
+        {
+          "id": "pages",
+          "label": "Titles and descriptions",
+          "fields": [
+            {
+              "path": "seo.home.title",
+              "label": "Homepage title",
+              "type": "text",
+              "max": 70,
+              "hint": "Shown in search results and browser tabs."
+            },
+            {
+              "path": "seo.home.description",
+              "label": "Homepage description",
+              "type": "multiline",
+              "max": 200
+            },
+            {
+              "path": "seo.services.title",
+              "label": "Services page title",
+              "type": "text",
+              "max": 60
+            },
+            {
+              "path": "seo.services.description",
+              "label": "Services page description",
+              "type": "multiline",
+              "max": 200
+            },
+            { "path": "seo.about.title", "label": "About page title", "type": "text", "max": 60 },
+            {
+              "path": "seo.about.description",
+              "label": "About page description",
+              "type": "multiline",
+              "max": 200
+            },
+            {
+              "path": "seo.gallery.title",
+              "label": "Gallery page title",
+              "type": "text",
+              "max": 60
+            },
+            {
+              "path": "seo.gallery.description",
+              "label": "Gallery page description",
+              "type": "multiline",
+              "max": 200
+            },
+            {
+              "path": "seo.contact.title",
+              "label": "Contact page title",
+              "type": "text",
+              "max": 60
+            },
+            {
+              "path": "seo.contact.description",
+              "label": "Contact page description",
+              "type": "multiline",
+              "max": 200
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

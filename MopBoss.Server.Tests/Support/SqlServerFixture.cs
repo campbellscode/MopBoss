@@ -53,6 +53,33 @@ public sealed class SqlServerFixture : IAsyncLifetime
         return connectionString;
     }
 
+    /// <summary>
+    /// Creates a SQL login with exactly the runtime GRANT lines from database/least-privilege.sql
+    /// and returns a connection string that signs in as it.
+    /// </summary>
+    public async Task<string> RuntimeLoginAsync(string connectionString, int expectedGrants)
+    {
+        var login = $"mb_runtime_{Guid.NewGuid():N}"[..24];
+        var password = $"Rt!{Guid.NewGuid():N}aA1";
+        var template = await File.ReadAllTextAsync(SqlServerTests.FindRepoFile("database/least-privilege.sql"));
+        var grants = template.Split('\n').Select(l => l.Trim())
+            .Where(l => l.StartsWith("GRANT ", StringComparison.Ordinal) && l.Contains("[<RUNTIME_USER>]"))
+            .Select(l => l.Replace("<RUNTIME_USER>", login)).ToList();
+        Assert.Equal(expectedGrants, grants.Count);
+
+        static async Task Exec(string cs, string text)
+        {
+            await using var conn = new SqlConnection(cs);
+            await conn.OpenAsync();
+            await using var cmd = new SqlCommand(text, conn);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await Exec(new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master" }.ConnectionString,
+            $"CREATE LOGIN [{login}] WITH PASSWORD = '{password}', CHECK_POLICY = OFF");
+        await Exec(connectionString, $"CREATE USER [{login}] FOR LOGIN [{login}];\n" + string.Join("\n", grants));
+        return new SqlConnectionStringBuilder(connectionString) { UserID = login, Password = password }.ConnectionString;
+    }
+
     public static MopBossDbContext Context(string connectionString)
     {
         Guard(new SqlConnectionStringBuilder(connectionString));

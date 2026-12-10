@@ -2,12 +2,13 @@ import Link from 'next/link';
 import { DemoNote } from '@/components/content/DemoNote';
 import { RevealSlider } from '@/components/reveal/RevealSlider';
 import { Eyebrow, SectionHeading } from '@/components/ui';
-import { home } from '@/content';
 import shared from './Home.module.css';
 import styles from './RevealSection.module.css';
+import { site } from '@/content/site';
 
 /** "Go on. Drag the mop." The interactive demo, clearly labelled as an illustration. */
-export function RevealSection() {
+export async function RevealSection() {
+  const { home } = await site();
   const { reveal } = home;
   return (
     <section id="reveal" className={styles.section} aria-labelledby="reveal-title">

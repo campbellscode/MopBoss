@@ -3,12 +3,15 @@ import badge from '@/assets/brand/linda-badge.png';
 import { PlaceholderNote } from '@/components/content/Placeholder';
 import { Bubble, Eyebrow, GhostLink, SectionHeading, Sparkle } from '@/components/ui';
 import { SpinRing } from '@/components/ui/SpinRing';
-import { brand, callLinda, home, linda, telHref } from '@/content';
+import { brand } from '@/content';
 import shared from './Home.module.css';
 import styles from './Founder.module.css';
+import { site } from '@/content/site';
+import { RichText } from '@/components/content/RichText';
 
 /** "Meet Linda." The badge medallion and, once she writes it, Linda's note. */
-export function Founder() {
+export async function Founder() {
+  const { callLinda, home, linda, telHref } = await site();
   const { founder } = home;
   return (
     <section id="linda" className={styles.section} aria-labelledby="founder-title">
@@ -55,7 +58,7 @@ export function Founder() {
           <p className={styles.body}>{founder.body}</p>
           {linda.note ? (
             <blockquote className={styles.note}>
-              <p>{linda.note}</p>
+              <RichText text={linda.note} />
             </blockquote>
           ) : (
             <PlaceholderNote title={founder.notePlaceholder.title} className={styles.placeholder}>
