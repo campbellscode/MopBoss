@@ -44,7 +44,7 @@ const send = (page: Page) => page.getByRole('button', { name: /^Send to Linda/ }
 
 test('a successful inquiry shows the reference and promises nothing more', async ({ page }) => {
   const api = await fakeApi(page, []);
-  await page.goto('/contact');
+  await page.goto('/contact', { waitUntil: 'networkidle' }); // hydrated before typing
   await fill(page);
 
   await send(page);
@@ -70,7 +70,7 @@ test('a successful inquiry shows the reference and promises nothing more', async
 
 test('validation is shown before anything is sent', async ({ page }) => {
   const api = await fakeApi(page, []);
-  await page.goto('/contact');
+  await page.goto('/contact', { waitUntil: 'networkidle' }); // hydrated before typing
   await page.getByRole('radio', { name: 'Email me' }).check();
   await send(page);
 
@@ -82,7 +82,7 @@ test('validation is shown before anything is sent', async ({ page }) => {
 
 test('an uncertain send keeps the answers and the retry reuses the same key', async ({ page }) => {
   const api = await fakeApi(page, [{ status: 503 }]);
-  await page.goto('/contact');
+  await page.goto('/contact', { waitUntil: 'networkidle' }); // hydrated before typing
   await fill(page);
 
   await send(page);
@@ -97,7 +97,7 @@ test('an uncertain send keeps the answers and the retry reuses the same key', as
 
 test('rate limiting is explained, with the phone number', async ({ page }) => {
   await fakeApi(page, [{ status: 429 }]);
-  await page.goto('/contact');
+  await page.goto('/contact', { waitUntil: 'networkidle' }); // hydrated before typing
   await fill(page);
 
   await send(page);
@@ -111,7 +111,7 @@ test('the form works on a phone-sized screen from the keyboard', async ({ page, 
   test.skip(browserName === 'webkit', 'WebKit does not Tab to buttons by default (macOS setting)');
   const api = await fakeApi(page, []);
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/contact');
+  await page.goto('/contact', { waitUntil: 'networkidle' }); // hydrated before typing
 
   await page.getByLabel('Your name').focus();
   await page.keyboard.type('Dana Smith');

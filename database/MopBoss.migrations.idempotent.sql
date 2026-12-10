@@ -48,7 +48,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261127153823_InitialQuoteRequests', N'10.0.15');
+    VALUES (N'20261127153823_InitialQuoteRequests', N'10.0.16');
 END;
 
 COMMIT;
@@ -330,7 +330,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261127155840_QuoteLifecycleAndNotificationOutbox', N'10.0.15');
+    VALUES (N'20261127155840_QuoteLifecycleAndNotificationOutbox', N'10.0.16');
 END;
 
 COMMIT;
@@ -396,7 +396,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261127171743_DurableIdempotencyKeys', N'10.0.15');
+    VALUES (N'20261127171743_DurableIdempotencyKeys', N'10.0.16');
 END;
 
 COMMIT;
@@ -433,7 +433,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261127172444_NotificationResolutionStatuses', N'10.0.15');
+    VALUES (N'20261127172444_NotificationResolutionStatuses', N'10.0.16');
 END;
 
 COMMIT;
@@ -713,7 +713,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261127204806_CommandCenterIdentity', N'10.0.15');
+    VALUES (N'20261127204806_CommandCenterIdentity', N'10.0.16');
 END;
 
 COMMIT;
@@ -811,7 +811,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261127211932_QuoteManagement', N'10.0.15');
+    VALUES (N'20261127211932_QuoteManagement', N'10.0.16');
 END;
 
 COMMIT;
@@ -863,7 +863,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261127213837_WebsiteContent', N'10.0.15');
+    VALUES (N'20261127213837_WebsiteContent', N'10.0.16');
 END;
 
 COMMIT;
@@ -899,7 +899,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261127222048_ServiceKeys', N'10.0.15');
+    VALUES (N'20261127222048_ServiceKeys', N'10.0.16');
 END;
 
 COMMIT;
@@ -955,7 +955,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261127224146_MediaLibrary', N'10.0.15');
+    VALUES (N'20261127224146_MediaLibrary', N'10.0.16');
 END;
 
 COMMIT;
@@ -981,7 +981,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261128191417_SuperAdminRole', N'10.0.15');
+    VALUES (N'20261128191417_SuperAdminRole', N'10.0.16');
 END;
 
 COMMIT;
@@ -1144,7 +1144,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261202225343_ContactFirstInquiries', N'10.0.15');
+    VALUES (N'20261202225343_ContactFirstInquiries', N'10.0.16');
 END;
 
 COMMIT;
@@ -1232,7 +1232,7 @@ IF NOT EXISTS (
 )
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261210192306_JobApplications', N'10.0.15');
+    VALUES (N'20261210192306_JobApplications', N'10.0.16');
 END;
 
 COMMIT;
