@@ -124,6 +124,7 @@ Migrations, all additive, tested against disposable SQL Server containers only:
 | `ServiceKeys` | `QuoteRequests.ServiceKey` and a backfill for the five built-in services |
 | `MediaLibrary` | `MediaAssets` |
 | `ContactFirstInquiries` | Contact-first inquiries in the same `QuoteRequests` table (no rename, no data change): `PreferredContact` (Call/Text/Email, check constraint), `Location`, `WalkthroughAtUtc` (filtered index), `PropertyAddress`, `InspectionNotes`, `AppointmentDetails`; the earlier quote form's `Property`, `Bedrooms`, `Bathrooms`, `SquareFeet` and `Frequency` become nullable and keep their values; the status check adds `WalkthroughScheduled` and `WalkthroughCompleted` |
+| `JobApplications` | New `JobApplications` table for the website's Work with us form (no change to existing tables): applicant details, status check (`New`/`Contacted`/`Hired`/`NotAFit`), preferred-contact check, unique `Reference` and `IdempotencyKey`, and the row's own email delivery state (sent by the notification worker) |
 
 - `database/MopBoss.migrations.idempotent.sql` is regenerated and is what an operator runs
   with `database/Invoke-MopBossMigration.ps1` (guarded, migration identity only, never the
@@ -131,7 +132,9 @@ Migrations, all additive, tested against disposable SQL Server containers only:
   the column exists.
 - `database/least-privilege.sql` grants the runtime identity only what it uses: no `DELETE`
   on any Phase 4 table (content, history and photos are superseded or archived, never
-  deleted by the app). The only Identity deletes are sign-in tokens (authenticator key,
+  deleted by the app). The one exception is `JobApplications`: applicants' details are
+  deleted automatically after six months (`JobApplication.RetentionDays`) and Linda can
+  delete one in the Command Center. The only Identity deletes are sign-in tokens (authenticator key,
   recovery codes) and role assignments (People > change role). Integration tests run the
   sign-in lifecycle and every People action under exactly these grants (17 lines).
 - **Concurrency:** requests, content drafts and photos carry `rowversion`; a stale save

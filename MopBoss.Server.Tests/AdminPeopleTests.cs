@@ -39,7 +39,7 @@ public class AdminPeopleTests(SqlServerFixture sql)
         bool leastPrivilege = false)
     {
         var cs = await sql.NewMigratedDatabaseAsync();
-        var factory = new AdminApiFactory(leastPrivilege ? await sql.RuntimeLoginAsync(cs, expectedGrants: 17) : cs);
+        var factory = new AdminApiFactory(leastPrivilege ? await sql.RuntimeLoginAsync(cs, expectedGrants: 18) : cs);
         var dev = factory.NewDevice();
         var devAccount = await AdminFlows.ProvisionAsync(factory, dev, AdminRoles.SuperAdmin, DevEmail);
         var linda = factory.NewDevice();

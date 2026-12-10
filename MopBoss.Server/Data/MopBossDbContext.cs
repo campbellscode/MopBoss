@@ -18,11 +18,41 @@ public class MopBossDbContext(DbContextOptions<MopBossDbContext> options)
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
     public DbSet<AdminAuditEvent> AdminAuditEvents => Set<AdminAuditEvent>();
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
+    public DbSet<JobApplication> JobApplications => Set<JobApplication>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder); // Identity tables
         ConfigureAdmin(modelBuilder);
+
+        modelBuilder.Entity<JobApplication>(e =>
+        {
+            e.ToTable("JobApplications", t =>
+            {
+                t.HasCheckConstraint("CK_JobApplications_Status", "[Status] IN ('New','Contacted','Hired','NotAFit')");
+                t.HasCheckConstraint("CK_JobApplications_PreferredContact", "[PreferredContact] IN ('Call','Text','Email')");
+            });
+            e.HasKey(a => a.Id);
+            e.Property(a => a.Reference).HasMaxLength(QuoteLimits.Reference).IsUnicode(false);
+            e.HasIndex(a => a.Reference).IsUnique();
+            e.HasIndex(a => a.IdempotencyKey).IsUnique();
+            e.Property(a => a.PayloadHash).HasMaxLength(64).IsUnicode(false).IsFixedLength();
+            e.HasIndex(a => new { a.PayloadHash, a.CreatedAtUtc });
+            e.Property(a => a.Status).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+            e.Property(a => a.Name).HasMaxLength(QuoteLimits.Name);
+            e.Property(a => a.Phone).HasMaxLength(QuoteLimits.Phone);
+            e.Property(a => a.Email).HasMaxLength(QuoteLimits.Email);
+            e.Property(a => a.PreferredContact).HasMaxLength(QuoteLimits.ContactMethod).IsUnicode(false);
+            e.Property(a => a.Location).HasMaxLength(QuoteLimits.Location);
+            e.Property(a => a.Availability).HasMaxLength(QuoteLimits.Choice);
+            e.Property(a => a.Experience).HasMaxLength(QuoteLimits.Choice);
+            e.Property(a => a.About).HasMaxLength(Applications.ApplicationLimits.About);
+            e.Property(a => a.EmailStatus).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+            e.Property(a => a.EmailError).HasMaxLength(200).IsUnicode(false);
+            e.HasIndex(a => new { a.EmailStatus, a.NextEmailAtUtc });
+            e.HasIndex(a => a.CreatedAtUtc);
+            e.Property(a => a.RowVersion).IsRowVersion();
+        });
 
         modelBuilder.Entity<Media.MediaAsset>(e =>
         {

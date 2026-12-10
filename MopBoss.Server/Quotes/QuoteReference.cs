@@ -12,11 +12,12 @@ public static class QuoteReference
     public const string Alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
     public const int Length = 6;
 
-    public static string Create()
+    /// <param name="prefix">"MB" for customer inquiries, "AP" for job applications.</param>
+    public static string Create(string prefix = "MB")
     {
         Span<char> chars = stackalloc char[Length];
         for (var i = 0; i < Length; i++)
             chars[i] = Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)];
-        return $"MB-{chars}";
+        return $"{prefix}-{chars}";
     }
 }

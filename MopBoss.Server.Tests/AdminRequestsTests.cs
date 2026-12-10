@@ -347,7 +347,7 @@ public class AdminRequestsTests(SqlServerFixture sql)
     public async Task Request_management_works_with_only_the_least_privilege_grants()
     {
         var cs = await sql.NewMigratedDatabaseAsync();
-        var (factory, owner) = await SignedInAsync(await sql.RuntimeLoginAsync(cs, expectedGrants: 17));
+        var (factory, owner) = await SignedInAsync(await sql.RuntimeLoginAsync(cs, expectedGrants: 18));
         await using var _ = factory;
         await using (var admin = SqlServerFixture.Context(cs))
         {

@@ -194,7 +194,7 @@ public class AdminContentTests(SqlServerFixture sql)
     public async Task Publishing_works_with_only_the_least_privilege_grants()
     {
         var cs = await sql.NewMigratedDatabaseAsync();
-        var (factory, owner) = await SignedInAsync(await sql.RuntimeLoginAsync(cs, expectedGrants: 17));
+        var (factory, owner) = await SignedInAsync(await sql.RuntimeLoginAsync(cs, expectedGrants: 18));
         await using var _ = factory;
         var d = (await Json(await owner.PutAsync("/api/admin/content/seo/draft", new { body = Fields(("seo.home.title", "Mop Boss")), token = (string?)null }))).GetProperty("draft");
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync("/api/admin/content/seo/publish", new { token = d.GetProperty("token").GetString() })).StatusCode);

@@ -27,13 +27,27 @@ public interface IQuoteNotifier
     Task<DeliveryResult> NotifyAsync(QuoteRequest request, string messageId, CancellationToken cancellationToken);
 }
 
+/// <summary>Tells Linda that someone applied for a job.</summary>
+public interface IApplicationNotifier
+{
+    Task<DeliveryResult> NotifyAsync(JobApplication application, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Used when SMTP is not configured outside Production. It sends nothing and says so:
 /// the outbox row becomes Suppressed, never Sent, so a log-only run cannot be mistaken
 /// for real delivery. Production refuses to start without SMTP.
 /// </summary>
-public class LoggingQuoteNotifier(ILogger<LoggingQuoteNotifier> logger) : IQuoteNotifier
+public class LoggingQuoteNotifier(ILogger<LoggingQuoteNotifier> logger) : IQuoteNotifier, IApplicationNotifier
 {
+    public Task<DeliveryResult> NotifyAsync(JobApplication application, CancellationToken cancellationToken)
+    {
+        logger.LogWarning(
+            "NOT EMAILED: SMTP is not configured, so job application {Reference} was only logged (status Suppressed).",
+            application.Reference);
+        return Task.FromResult(DeliveryResult.Suppressed);
+    }
+
     public Task<DeliveryResult> NotifyAsync(QuoteRequest request, string messageId, CancellationToken cancellationToken)
     {
         logger.LogWarning(
@@ -44,13 +58,17 @@ public class LoggingQuoteNotifier(ILogger<LoggingQuoteNotifier> logger) : IQuote
 }
 
 /// <summary>Emails Linda a plain-text summary of each inquiry over SMTP (MailKit).</summary>
-public class SmtpQuoteNotifier(IOptions<SmtpOptions> options, IHostEnvironment environment) : IQuoteNotifier
+public class SmtpQuoteNotifier(IOptions<SmtpOptions> options, IHostEnvironment environment) : IQuoteNotifier, IApplicationNotifier
 {
-    public async Task<DeliveryResult> NotifyAsync(QuoteRequest request, string messageId, CancellationToken cancellationToken)
+    public Task<DeliveryResult> NotifyAsync(QuoteRequest request, string messageId, CancellationToken cancellationToken) =>
+        SendAsync(BuildMessage(request, options.Value, environment.IsProduction(), messageId), cancellationToken);
+
+    public Task<DeliveryResult> NotifyAsync(JobApplication application, CancellationToken cancellationToken) =>
+        SendAsync(BuildApplicationMessage(application, options.Value, environment.IsProduction(), application.MessageId), cancellationToken);
+
+    private async Task<DeliveryResult> SendAsync(MimeMessage message, CancellationToken cancellationToken)
     {
         var smtp = options.Value;
-        var message = BuildMessage(request, smtp, environment.IsProduction(), messageId);
-
         using var client = new SmtpClient { Timeout = smtp.TimeoutSeconds * 1000 };
         var security = smtp.Security switch
         {
@@ -121,6 +139,55 @@ public class SmtpQuoteNotifier(IOptions<SmtpOptions> options, IHostEnvironment e
 
         body.AppendLine()
             .AppendLine("No price or appointment has been offered. Get in touch to arrange a walkthrough.");
+
+        message.Body = new TextPart("plain") { Text = body.ToString() };
+        return message;
+    }
+
+    /// <summary>Linda's email about a job application. Plain text, like the inquiry email.</summary>
+    public static MimeMessage BuildApplicationMessage(
+        JobApplication a, SmtpOptions smtp, bool isProduction, string messageId)
+    {
+        var message = new MimeMessage { MessageId = messageId };
+        message.From.Add(MailboxAddress.Parse(smtp.From!));
+        var recipient = !isProduction && !string.IsNullOrWhiteSpace(smtp.DevelopmentRecipientOverride)
+            ? smtp.DevelopmentRecipientOverride
+            : smtp.To!;
+        message.To.Add(MailboxAddress.Parse(recipient));
+        if (isProduction && !string.IsNullOrWhiteSpace(a.Email) && MailboxAddress.TryParse(a.Email, out var replyTo))
+            message.ReplyTo.Add(replyTo);
+
+        var name = OneLine(a.Name);
+        message.Subject = $"{(isProduction ? "" : "[TEST] ")}New Job Application {a.Reference} from {name}";
+
+        var contact = a.PreferredContact switch
+        {
+            ContactMethods.Call => $"Call {a.Phone}",
+            ContactMethods.Text => $"Text {a.Phone}",
+            ContactMethods.Email => $"Email {a.Email}",
+            _ => "Not stated",
+        };
+        var body = new StringBuilder();
+        if (!isProduction)
+            body.AppendLine("TEST MESSAGE (not Production). Do not contact this applicant from this email;")
+                .AppendLine("Reply-To has been removed on purpose.")
+                .AppendLine();
+        body.AppendLine($"New job application from the Mop Boss website ({a.CreatedAtUtc:yyyy-MM-dd HH:mm} UTC).")
+            .AppendLine($"Reference: {a.Reference}")
+            .AppendLine()
+            .AppendLine($"Name:              {name}")
+            .AppendLine($"Phone:             {a.Phone}")
+            .AppendLine($"Email:             {a.Email ?? "-"}")
+            .AppendLine($"Preferred contact: {contact}")
+            .AppendLine($"Location:          {OneLine(a.Location)}")
+            .AppendLine($"Availability:      {a.Availability}")
+            .AppendLine($"Experience:        {a.Experience}")
+            .AppendLine($"Transportation:    {(a.HasTransportation ? "Yes, reliable transportation" : "No")}")
+            .AppendLine()
+            .AppendLine("About them:")
+            .AppendLine(a.About)
+            .AppendLine()
+            .AppendLine($"Also in the Command Center under Job applications. Deleted automatically after {JobApplication.RetentionDays / 30} months.");
 
         message.Body = new TextPart("plain") { Text = body.ToString() };
         return message;

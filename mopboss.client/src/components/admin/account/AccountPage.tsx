@@ -36,6 +36,7 @@ const ABILITIES: Array<[string, string]> = [
   ['Content.Edit', 'Edit pages, business info, services, reviews and announcements'],
   ['Content.Publish', 'Publish changes and bring back earlier versions'],
   ['Media.Manage', 'Upload and manage photos'],
+  ['Applications.Manage', 'See job applications, update or delete them'],
   ['People.Manage', 'Invite people, change roles, disable accounts, reset access'],
   ['Audit.View', 'See the whole activity log'],
   ['Settings.Manage', 'Change system settings'],

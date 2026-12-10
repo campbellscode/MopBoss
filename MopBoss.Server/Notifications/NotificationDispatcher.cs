@@ -206,6 +206,7 @@ public class NotificationWorker(
 {
     private const int ReminderListLimit = 20;
     private DateTimeOffset _nextReminder = DateTimeOffset.MinValue;
+    private DateTimeOffset _nextPurge = DateTimeOffset.MinValue;
     private DateTimeOffset _nextSchemaWarning = DateTimeOffset.MinValue;
     private bool _schemaReady;
     private bool _schemaWarned;
@@ -232,6 +233,13 @@ public class NotificationWorker(
                     }
                     attempted = await scope.ServiceProvider.GetRequiredService<NotificationDispatcher>()
                         .DispatchDueAsync(stoppingToken);
+                    var applications = scope.ServiceProvider.GetRequiredService<ApplicationDispatcher>();
+                    attempted += await applications.DispatchDueAsync(stoppingToken);
+                    if (clock.GetUtcNow() >= _nextPurge)
+                    {
+                        _nextPurge = clock.GetUtcNow().AddHours(1);
+                        await applications.PurgeExpiredAsync(stoppingToken);
+                    }
                     await RemindAboutFailuresAsync(scope.ServiceProvider.GetRequiredService<MopBossDbContext>(),
                         settings, stoppingToken);
                 }

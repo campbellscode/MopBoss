@@ -96,10 +96,17 @@ namespace MopBoss.Server
             builder.Services.Configure<SmtpOptions>(config.GetSection(SmtpOptions.Section));
             builder.Services.Configure<NotificationOptions>(config.GetSection(NotificationOptions.Section));
             if (smtp.IsConfigured)
+            {
                 builder.Services.AddScoped<IQuoteNotifier, SmtpQuoteNotifier>();
+                builder.Services.AddScoped<IApplicationNotifier, SmtpQuoteNotifier>();
+            }
             else
+            {
                 builder.Services.AddScoped<IQuoteNotifier, LoggingQuoteNotifier>(); // never in Production (validated)
+                builder.Services.AddScoped<IApplicationNotifier, LoggingQuoteNotifier>();
+            }
             builder.Services.AddScoped<NotificationDispatcher>();
+            builder.Services.AddScoped<ApplicationDispatcher>();
             if (notifications.WorkerEnabled)
                 builder.Services.AddHostedService<NotificationWorker>();
 

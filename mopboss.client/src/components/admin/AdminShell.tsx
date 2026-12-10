@@ -41,6 +41,13 @@ export const NAV: NavItem[] = [
     permission: 'Requests.View',
   },
   {
+    href: '/admin/applications',
+    label: 'Job applications',
+    icon: 'note',
+    group: 'Customers',
+    permission: 'Applications.Manage',
+  },
+  {
     href: '/admin/website',
     label: 'Website pages',
     short: 'Website',

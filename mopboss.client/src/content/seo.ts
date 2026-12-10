@@ -37,6 +37,11 @@ export const seo = {
     description:
       'Before. After. Ahhh. Drag the mop yourself or let us sweep it for you in the Mop Boss before-and-after demo.',
   },
+  careers: {
+    title: 'Work with Mop Boss',
+    description:
+      'Join the Mop Boss crew. Apply to clean homes with Linda Tucker: full-time or part-time, experience welcome but not required.',
+  },
   contact: {
     title: 'Get in Touch',
     description:

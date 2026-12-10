@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: '/contact', priority: 0.8 },
     { path: '/about', priority: 0.6 },
     { path: '/gallery', priority: 0.5 },
+    { path: '/careers', priority: 0.4 },
   ];
   return routes.map(({ path, priority }) => ({
     url: `${siteUrl}${path}`,

@@ -218,7 +218,7 @@ VALUES (NEWID(), '2026-11-01T10:00:00+00:00', 'Deep Cleaning', 'House', 2, 1, 'N
     public async Task The_runtime_identity_template_is_enough_for_the_api_and_no_more()
     {
         var cs = await sql.NewMigratedDatabaseAsync();
-        var runtime = await sql.RuntimeLoginAsync(cs, expectedGrants: 17);
+        var runtime = await sql.RuntimeLoginAsync(cs, expectedGrants: 18);
         static async Task Exec(string connectionString, string text)
         {
             await using var conn = new SqlConnection(connectionString);

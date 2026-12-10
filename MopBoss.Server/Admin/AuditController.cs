@@ -63,6 +63,8 @@ public class AuditController(MopBossDbContext db) : ControllerBase
         _ when action.StartsWith("content.") => "Website content " + action[8..],
         _ when action.StartsWith("media.") => "Photo " + action[6..],
         _ when action.StartsWith("request.") || action.StartsWith("alert.") => "Quote request change",
+        "application.status" => "Job application status changed",
+        "application.deleted" => "Job application deleted",
         _ => action,
     };
 }

@@ -53,6 +53,7 @@ export const footer = {
     { href: '/gallery', label: 'Before & After' },
     { href: '/about', label: 'About Linda' },
     { href: '/contact', label: 'Get in Touch' },
+    { href: '/careers', label: 'Work with us' },
   ],
   compactLinks: [
     { href: '/', label: 'Home' },
@@ -60,6 +61,7 @@ export const footer = {
     { href: '/gallery', label: 'Before & After' },
     { href: '/about', label: 'About Linda' },
     { href: '/contact', label: 'Get in Touch' },
+    { href: '/careers', label: 'Work with us' },
   ],
   copyrightHome: '© 2026 Mop Boss.',
   rightsReserved: 'All rights reserved.',

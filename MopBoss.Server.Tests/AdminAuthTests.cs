@@ -394,7 +394,7 @@ public class AdminAuthTests(SqlServerFixture sql)
     public async Task The_whole_sign_in_lifecycle_works_with_only_the_least_privilege_grants()
     {
         var cs = await sql.NewMigratedDatabaseAsync();
-        var runtime = await sql.RuntimeLoginAsync(cs, expectedGrants: 17);
+        var runtime = await sql.RuntimeLoginAsync(cs, expectedGrants: 18);
         await using var factory = new AdminApiFactory(runtime);
         using var phone = factory.NewDevice();
         var owner = await AdminFlows.ProvisionOwnerAsync(factory, phone);

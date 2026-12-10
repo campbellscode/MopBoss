@@ -28,6 +28,7 @@ GRANT SELECT, INSERT         ON dbo.IdempotencyKeys    TO [<RUNTIME_USER>];
 GRANT SELECT, INSERT         ON dbo.QuoteActivity      TO [<RUNTIME_USER>]; -- append-only history
 GRANT SELECT, INSERT, UPDATE ON dbo.ContentRevisions   TO [<RUNTIME_USER>]; -- drafts change; nothing is deleted
 GRANT SELECT, INSERT, UPDATE ON dbo.MediaAssets        TO [<RUNTIME_USER>]; -- photos are archived, never deleted
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.JobApplications TO [<RUNTIME_USER>]; -- DELETE: 6-month automatic deletion, and Linda deleting one
 GRANT SELECT ON dbo.__EFMigrationsHistory              TO [<RUNTIME_USER>]; -- readiness only
 -- Command Center sign-in (ASP.NET Core Identity), devices, audit trail and key ring.
 GRANT SELECT, INSERT, UPDATE ON dbo.AspNetUsers        TO [<RUNTIME_USER>]; -- INSERT: owner-provisioning command

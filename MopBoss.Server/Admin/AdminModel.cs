@@ -100,13 +100,15 @@ public static class Permissions
     public const string PeopleManage = "People.Manage";
     /// <summary>The full Command Center activity log (everyone can see their own security activity).</summary>
     public const string AuditView = "Audit.View";
+    /// <summary>Job applications: read, change status, delete. Applicants' details are personal, so never Staff.</summary>
+    public const string ApplicationsManage = "Applications.Manage";
 
     public static readonly string[] All =
-        [RequestsView, RequestsEdit, AlertsResolve, ContentEdit, ContentPublish, MediaManage, SettingsManage, PeopleManage, AuditView];
+        [RequestsView, RequestsEdit, AlertsResolve, ContentEdit, ContentPublish, MediaManage, ApplicationsManage, SettingsManage, PeopleManage, AuditView];
 
     /// <summary>Everything Linda needs to run the business website herself.</summary>
     public static readonly string[] Business =
-        [RequestsView, RequestsEdit, AlertsResolve, ContentEdit, ContentPublish, MediaManage];
+        [RequestsView, RequestsEdit, AlertsResolve, ContentEdit, ContentPublish, MediaManage, ApplicationsManage];
 
     private static readonly Dictionary<string, string[]> ByRole = new()
     {

@@ -1150,3 +1150,91 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261210192306_JobApplications'
+)
+BEGIN
+    CREATE TABLE [JobApplications] (
+        [Id] uniqueidentifier NOT NULL,
+        [Reference] varchar(12) NOT NULL,
+        [IdempotencyKey] uniqueidentifier NOT NULL,
+        [PayloadHash] char(64) NOT NULL,
+        [Status] varchar(20) NOT NULL,
+        [CreatedAtUtc] datetimeoffset NOT NULL,
+        [UpdatedAtUtc] datetimeoffset NOT NULL,
+        [Name] nvarchar(120) NOT NULL,
+        [Phone] nvarchar(40) NOT NULL,
+        [Email] nvarchar(254) NULL,
+        [PreferredContact] varchar(10) NOT NULL,
+        [Location] nvarchar(100) NOT NULL,
+        [Availability] nvarchar(100) NOT NULL,
+        [Experience] nvarchar(100) NOT NULL,
+        [HasTransportation] bit NOT NULL,
+        [About] nvarchar(2000) NOT NULL,
+        [EmailStatus] varchar(20) NOT NULL,
+        [EmailAttempts] int NOT NULL,
+        [NextEmailAtUtc] datetimeoffset NOT NULL,
+        [EmailLockedUntilUtc] datetimeoffset NULL,
+        [EmailSentAtUtc] datetimeoffset NULL,
+        [EmailError] varchar(200) NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_JobApplications] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_JobApplications_PreferredContact] CHECK ([PreferredContact] IN ('Call','Text','Email')),
+        CONSTRAINT [CK_JobApplications_Status] CHECK ([Status] IN ('New','Contacted','Hired','NotAFit'))
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261210192306_JobApplications'
+)
+BEGIN
+    CREATE INDEX [IX_JobApplications_CreatedAtUtc] ON [JobApplications] ([CreatedAtUtc]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261210192306_JobApplications'
+)
+BEGIN
+    CREATE INDEX [IX_JobApplications_EmailStatus_NextEmailAtUtc] ON [JobApplications] ([EmailStatus], [NextEmailAtUtc]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261210192306_JobApplications'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_JobApplications_IdempotencyKey] ON [JobApplications] ([IdempotencyKey]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261210192306_JobApplications'
+)
+BEGIN
+    CREATE INDEX [IX_JobApplications_PayloadHash_CreatedAtUtc] ON [JobApplications] ([PayloadHash], [CreatedAtUtc]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261210192306_JobApplications'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_JobApplications_Reference] ON [JobApplications] ([Reference]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261210192306_JobApplications'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261210192306_JobApplications', N'10.0.15');
+END;
+
+COMMIT;
+GO
+
